@@ -1,0 +1,31 @@
+// Copy the runtime-independent assets the built bin reads at runtime into
+// dist/assets/ (mirror of the runtime's copy-schema.mjs convention, MCP_M0_PLAN
+// fact 5):
+//   - presets/*.prt        -> dist/assets/presets/*.prt   (the 57-preset corpus)
+//   - docs/FORMAT_SPEC.md   -> dist/assets/FORMAT_SPEC.md  (the reference doc)
+//
+// `particle.schema.json` is NOT copied — it ships in @particlr/runtime and is
+// resolved at runtime via createRequire (assets.ts). Paths are module-relative
+// (never cwd-relative) so the copy is correct regardless of the caller's cwd.
+import { copyFileSync, mkdirSync, readdirSync, rmSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { dirname, resolve } from "node:path";
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const repoRoot = resolve(__dirname, "../../.."); // packages/mcp/scripts -> repo root
+const presetsSrc = resolve(repoRoot, "presets");
+const specSrc = resolve(repoRoot, "docs/FORMAT_SPEC.md");
+
+const assetsDir = resolve(__dirname, "../dist/assets");
+const presetsDest = resolve(assetsDir, "presets");
+
+// Start clean so a removed preset never lingers in dist.
+rmSync(assetsDir, { recursive: true, force: true });
+mkdirSync(presetsDest, { recursive: true });
+
+const prts = readdirSync(presetsSrc).filter((f) => f.endsWith(".prt"));
+for (const f of prts) copyFileSync(resolve(presetsSrc, f), resolve(presetsDest, f));
+
+copyFileSync(specSrc, resolve(assetsDir, "FORMAT_SPEC.md"));
+
+console.error(`copy-assets: ${prts.length} presets + FORMAT_SPEC.md -> dist/assets/`);

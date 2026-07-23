@@ -1,0 +1,169 @@
+// simulate_effect — step a REAL Effect deterministically in Node and report
+// stats an agent can act on: per-layer live counts over time, peak vs capacity
+// (over-budget warnings), spatial bounds, completion, and a statehash + the
+// exact {seed, dt, steps} used so the run is reproducible. Zero rendering — the
+// cheap loop an agent runs many times. No Date / Math.random anywhere.
+import { z } from "zod";
+import { Effect, MAX_DT } from "@particlr/runtime";
+import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import { parseDocOrError, structuredResult } from "./validate.js";
+import { hashEffect } from "../hash.js";
+
+const DEFAULT_DURATION = 3;
+const MAX_DURATION = 60;
+const DEFAULT_DT = 1 / 60;
+const DEFAULT_SAMPLE_INTERVAL = 0.1;
+const EPS = 1e-9;
+
+export const simulateInputShape = {
+  doc: z.string().describe("The .prt document as a JSON string."),
+  seed: z.number().int().optional().describe("Override the doc's authored seed. Default: the doc's seed."),
+  duration: z
+    .number()
+    .positive()
+    .optional()
+    .describe(`Seconds to simulate. Default ${DEFAULT_DURATION}; capped at ${MAX_DURATION}.`),
+  dt: z
+    .number()
+    .positive()
+    .optional()
+    .describe(`Fixed timestep. Default 1/60; clamped to (0, ${MAX_DT}] (the runtime MAX_DT).`),
+  sampleInterval: z
+    .number()
+    .positive()
+    .optional()
+    .describe(`Seconds between count samples. Default ${DEFAULT_SAMPLE_INTERVAL}.`),
+} as const;
+
+const sample = z.object({ t: z.number(), count: z.number().int() });
+const layerStat = z.object({
+  name: z.string(),
+  capacity: z.number().int(),
+  peakLive: z.number().int(),
+  peakUtilization: z.number().describe("peakLive / capacity, in [0,1]."),
+  overBudget: z.boolean().describe("True when peakLive reached capacity — the pool clipped emission."),
+  samples: z.array(sample),
+});
+
+export const simulateOutputShape = {
+  layers: z.array(layerStat),
+  bounds: z
+    .object({ minX: z.number(), maxX: z.number(), minY: z.number(), maxY: z.number() })
+    .nullable()
+    .describe("Axis-aligned bounds over every live particle across the run; null if none ever spawned."),
+  completed: z.boolean().describe("True if the effect reached isDone (one-shots); false for looping/unfinished."),
+  completionTime: z.number().nullable().describe("Seconds at which isDone first held; null if never."),
+  statehash: z.string().describe("hex8 FNV-1a over the final public sim state — reproducible per {seed, dt, steps}."),
+  echo: z
+    .object({ seed: z.number().int(), dt: z.number(), steps: z.number().int() })
+    .describe("The exact inputs used after defaulting/clamping — replay these for an identical statehash."),
+  warnings: z.array(z.string()),
+} as const;
+
+const clampDt = (dt: number): number => (dt > MAX_DT ? MAX_DT : dt);
+
+export function handleSimulate(args: {
+  doc: string;
+  seed?: number;
+  duration?: number;
+  dt?: number;
+  sampleInterval?: number;
+}): CallToolResult {
+  const parsed = parseDocOrError(args.doc);
+  if (!parsed.ok) return parsed.result; // invalid doc -> validate-shaped error
+  const doc = parsed.doc;
+
+  const seed = (args.seed ?? doc.seed) >>> 0;
+  const duration = Math.min(args.duration ?? DEFAULT_DURATION, MAX_DURATION);
+  const dt = clampDt(args.dt ?? DEFAULT_DT);
+  const sampleInterval = args.sampleInterval ?? DEFAULT_SAMPLE_INTERVAL;
+  const steps = Math.max(1, Math.round(duration / dt));
+
+  const fx = new Effect(doc, { seed });
+  const nLayers = fx.layers.length;
+  const capacity = fx.layers.map((ls) => ls.pool.capacity);
+  const peakLive = new Array<number>(nLayers).fill(0);
+  const samples: { t: number; count: number }[][] = fx.layers.map(() => []);
+
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  let sawParticle = false;
+
+  const observe = (): void => {
+    fx.layers.forEach((ls, i) => {
+      const c = ls.count;
+      if (c > peakLive[i]!) peakLive[i] = c;
+      const { x, y } = ls.pool;
+      for (let p = 0; p < c; p++) {
+        const px = x[p] as number;
+        const py = y[p] as number;
+        if (px < minX) minX = px;
+        if (px > maxX) maxX = px;
+        if (py < minY) minY = py;
+        if (py > maxY) maxY = py;
+        sawParticle = true;
+      }
+    });
+  };
+
+  let completed = false;
+  let completionTime: number | null = null;
+  fx.onDone = () => {
+    completed = true;
+    completionTime = fx.time;
+  };
+
+  // Sample at t=0 (post-prewarm initial state), then after each step boundary.
+  const recordSamples = (elapsed: number, nextSample: { v: number }): void => {
+    while (nextSample.v <= elapsed + EPS && nextSample.v <= duration + EPS) {
+      const t = Number(nextSample.v.toFixed(6));
+      fx.layers.forEach((ls, i) => samples[i]!.push({ t, count: ls.count }));
+      nextSample.v += sampleInterval;
+    }
+  };
+
+  const nextSample = { v: 0 };
+  observe();
+  recordSamples(0, nextSample);
+
+  let elapsed = 0;
+  for (let s = 0; s < steps; s++) {
+    fx.step(dt);
+    elapsed += dt;
+    observe();
+    recordSamples(elapsed, nextSample);
+  }
+
+  const warnings: string[] = [];
+  const layers = fx.layers.map((ls, i) => {
+    const cap = capacity[i]!;
+    const peak = peakLive[i]!;
+    const overBudget = peak >= cap;
+    if (overBudget) {
+      warnings.push(
+        `Layer "${ls.layer.name}" hit its capacity of ${cap} (maxParticles) — emission was clipped. Raise maxParticles or lower the emission rate.`,
+      );
+    }
+    return {
+      name: ls.layer.name,
+      capacity: cap,
+      peakLive: peak,
+      peakUtilization: cap > 0 ? peak / cap : 0,
+      overBudget,
+      samples: samples[i]!,
+    };
+  });
+
+  const payload = {
+    layers,
+    bounds: sawParticle ? { minX, maxX, minY, maxY } : null,
+    completed,
+    completionTime,
+    statehash: hashEffect(fx),
+    echo: { seed, dt, steps },
+    warnings,
+  };
+  return structuredResult(payload);
+}

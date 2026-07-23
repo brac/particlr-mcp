@@ -1,0 +1,13 @@
+{
+  "//": "Emit config: compile src/ -> dist/ (declarations off; this is a private bin, not a typed library). Relative imports carry `.js` extensions in source (runtime convention) so node ESM resolves the emitted files at runtime. `@particlr/runtime` value imports stay as bare specifiers in the emit and resolve to the runtime's dist via the workspace symlink. `paths:{}` overrides the source alias OFF for emit so runtime/src is never pulled into rootDir; @particlr/runtime resolves to its BUILT dist types via the symlink (needs the runtime built first — MCP_M0_PLAN fact 4 / e2e wiring).",
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "outDir": "dist",
+    "rootDir": "src",
+    "declaration": false,
+    "sourceMap": false,
+    "noEmit": false,
+    "paths": {}
+  },
+  "include": ["src"]
+}
