@@ -1,0 +1,469 @@
+// render.ts — CPU rasterizer orchestration (MCP_M1_PLAN fact 6/7/8/9). Pure:
+// same inputs ⇒ same bytes. Steps a real Effect at fixed dt = 1/60 from t=0;
+// requested times snap to step boundaries (fact 8) so every rendered frame sits
+// on the same deterministic trajectory as simulate_effect. Per snapped time, for
+// each enabled layer in document order: computeRenderState → per live particle,
+// transform + rasterize the textured quad into a premultiplied framebuffer with
+// the layer's blend mode. Trails and dissolve are NOT rasterized in M1 (fact 9):
+// a trail/dissolve-bearing doc still renders its sprites; the modules are simply
+// skipped here (trails are M2, dissolve unscheduled).
+import {
+  Effect,
+  computeRenderState,
+  makeRenderBuffers,
+  serializeParticle,
+  type LayerRenderBuffers,
+  type ParticleDoc,
+  type Flipbook,
+} from "@particlr/runtime";
+import { Framebuffer, parseBackground, type Background } from "./framebuffer.js";
+import { blendFn, type BlendFn } from "./blend.js";
+import { prepareTexture, cellRect, invFrameWidth, type PreparedTexture } from "./texture.js";
+import { drawSprite, type Viewport } from "./sprite.js";
+import { fnv1aString } from "./fnv.js";
+import { RenderError } from "./errors.js";
+
+const DT = 1 / 60;
+const DEG2RAD = Math.PI / 180;
+
+export const DEFAULT_SIZE = 256;
+export const MAX_EDGE = 1024;
+export const DEFAULT_FRAMES = 16;
+export const MAX_FRAMES = 64;
+export const SHEET_MAX_EDGE = 1536;
+const MARGIN = 0.12; // 12% each side (fact 7)
+const MAX_DURATION = 60; // completion-probe ceiling, seconds
+const FALLBACK_VIEW = 100; // world-unit box when nothing ever spawns
+
+export interface RenderOptions {
+  seed?: number;
+  /** Explicit render times (seconds). Overrides frames/fps. */
+  times?: number[];
+  /** Evenly-spaced frame COUNT over [0, completionTime||duration]. Default 16. */
+  frames?: number;
+  /** Frames at 0, 1/fps, 2/fps … up to the range end. Overrides `frames`. */
+  fps?: number;
+  width?: number;
+  height?: number;
+  background?: string;
+  /** Explicit world viewport; auto-framed from a bounds scan when omitted. */
+  viewport?: { x: number; y: number; width: number; height: number };
+  supersample?: 1 | 2 | 4;
+  layout?: "sheet" | "separate";
+}
+
+export interface RenderedImage {
+  rgba: Uint8Array;
+  width: number;
+  height: number;
+}
+
+export interface RenderResult {
+  layout: "sheet" | "separate";
+  /** The deliverable image(s): one contact sheet, or N separate frames. */
+  images: RenderedImage[];
+  /** Per-frame straight-RGBA8 images (before sheet assembly) — the golden units. */
+  frames: RenderedImage[];
+  frameWidth: number;
+  frameHeight: number;
+  snappedTimes: number[];
+  viewport: { x: number; y: number; width: number; height: number };
+  grid: { cols: number; rows: number } | null;
+  renderHash: string;
+  warnings: string[];
+  completionTime: number | null;
+}
+
+/** Precomputed per-layer render context, reused across every frame + both passes. */
+interface LayerCtx {
+  tex: PreparedTexture;
+  fb: Flipbook | null;
+  inv: number;
+  blend: BlendFn;
+  buffers: LayerRenderBuffers;
+}
+
+function buildLayerCtxs(doc: ParticleDoc, warnings: string[]): LayerCtx[] {
+  return doc.layers.map((layer) => {
+    const resolved = prepareTexture(layer.texture.ref, doc); // throws RenderError on unsupported embedded
+    if (resolved.warning) warnings.push(resolved.warning);
+    const fb = layer.texture.frames;
+    return {
+      tex: resolved.tex,
+      fb,
+      inv: invFrameWidth(resolved.tex, fb),
+      blend: blendFn(layer.blend),
+      buffers: makeRenderBuffers(Math.max(1, layer.emission.maxParticles)),
+    };
+  });
+}
+
+/** Step a fresh Effect and probe the one-shot completion time (fact 7). Looping
+ * effects never complete → null (the caller uses `duration` for the range). */
+function probeCompletion(doc: ParticleDoc, seed: number): number | null {
+  if (doc.looping) return null;
+  const fx = new Effect(doc, { seed });
+  let done: number | null = null;
+  fx.onDone = () => {
+    done = fx.time;
+  };
+  const cap = Math.round(MAX_DURATION / DT);
+  for (let s = 0; s < cap && done === null; s++) fx.step(DT);
+  return done;
+}
+
+/** Resolve the requested times, snap each to a 1/60 step index (fact 8). */
+function resolveTimes(opts: RenderOptions, end: number): { times: number[]; indices: number[] } {
+  let requested: number[];
+  if (opts.times !== undefined && opts.times.length > 0) {
+    requested = opts.times;
+  } else if (opts.fps !== undefined && opts.fps > 0) {
+    requested = [];
+    for (let t = 0; t <= end + 1e-9; t += 1 / opts.fps) requested.push(t);
+    if (requested.length === 0) requested = [0];
+  } else {
+    const n = Math.max(1, Math.floor(opts.frames ?? DEFAULT_FRAMES));
+    requested = n === 1 ? [0] : Array.from({ length: n }, (_, i) => (end * i) / (n - 1));
+  }
+  if (requested.length > MAX_FRAMES) {
+    throw new RenderError(`requested ${requested.length} frames exceeds the cap of ${MAX_FRAMES}; reduce times/fps/frames`);
+  }
+  const indices = requested.map((t) => Math.max(0, Math.round(t / DT)));
+  const times = indices.map((i) => Number((i * DT).toFixed(6)));
+  return { times, indices };
+}
+
+/** Per-particle world-space signed quad extents + transform for one particle. */
+interface QuadXf {
+  worldX: number;
+  worldY: number;
+  ax: number;
+  ay: number;
+  rot: number;
+  cx: number;
+  cy: number;
+  cw: number;
+  ch: number;
+  tintR: number;
+  tintG: number;
+  tintB: number;
+  alpha: number;
+}
+
+const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
+
+/** Compute a particle's transform, mirroring the pixi adapter's two loop bodies
+ * (renderer.ts sync(): plain body when render+randomFlip are null, else the
+ * velAngle/stretch/flip extended body). */
+function quadFor(ctx: LayerCtx, ls: import("@particlr/runtime").LayerSim, j: number, emitterX: number, emitterY: number): QuadXf {
+  const layer = ls.layer;
+  const p = ls.pool;
+  const b = ctx.buffers;
+  const worldX = p.x[j]! + (layer.space === "world" ? 0 : emitterX);
+  const worldY = p.y[j]! + (layer.space === "world" ? 0 : emitterY);
+  const size = b.size[j]! * ctx.inv;
+  const extended = layer.render !== null || layer.randomFlip !== null;
+  let rot: number;
+  let sx: number;
+  let sy: number;
+  if (!extended) {
+    rot = p.rotation[j]! * DEG2RAD;
+    sx = size;
+    sy = size;
+  } else {
+    rot = b.velAngle[j]! * DEG2RAD;
+    sx = size * b.stretch[j]!;
+    sy = size;
+    const flip = b.flip[j]!;
+    if (flip & 1) sx = -sx; // flip AFTER stretch — genuine mirror (fact 1 / §M5)
+    if (flip & 2) sy = -sy;
+  }
+  const cell = cellRect(ctx.tex, ctx.fb, b.frame[j]!);
+  return {
+    worldX,
+    worldY,
+    ax: cell.cw * sx,
+    ay: cell.ch * sy,
+    rot,
+    cx: cell.cx,
+    cy: cell.cy,
+    cw: cell.cw,
+    ch: cell.ch,
+    tintR: clamp01(b.r[j]!),
+    tintG: clamp01(b.g[j]!),
+    tintB: clamp01(b.b[j]!),
+    alpha: clamp01(b.a[j]!),
+  };
+}
+
+/** Bounds scan across the snapped frames for auto-framing (fact 7). */
+function scanBounds(
+  doc: ParticleDoc,
+  seed: number,
+  ctxs: LayerCtx[],
+  indices: number[],
+): { minX: number; minY: number; maxX: number; maxY: number } | null {
+  const targets = Array.from(new Set(indices)).sort((a, b) => a - b);
+  const fx = new Effect(doc, { seed });
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  let saw = false;
+  let step = 0;
+  for (const target of targets) {
+    while (step < target) {
+      fx.step(DT);
+      step++;
+    }
+    fx.layers.forEach((ls, li) => {
+      const ctx = ctxs[li]!;
+      if (!ls.layer.enabled) return;
+      const count = ls.count;
+      if (count === 0) return;
+      computeRenderState(ls, ctx.buffers);
+      for (let j = 0; j < count; j++) {
+        const q = quadFor(ctx, ls, j, fx.emitterX, fx.emitterY);
+        const radius = 0.5 * Math.hypot(q.ax, q.ay); // circumradius of the (rotated) quad
+        if (q.worldX - radius < minX) minX = q.worldX - radius;
+        if (q.worldX + radius > maxX) maxX = q.worldX + radius;
+        if (q.worldY - radius < minY) minY = q.worldY - radius;
+        if (q.worldY + radius > maxY) maxY = q.worldY + radius;
+        saw = true;
+      }
+    });
+  }
+  return saw ? { minX, minY, maxX, maxY } : null;
+}
+
+function computeViewport(
+  opts: RenderOptions,
+  doc: ParticleDoc,
+  seed: number,
+  ctxs: LayerCtx[],
+  indices: number[],
+  frameW: number,
+  frameH: number,
+): { vp: Viewport; rect: { x: number; y: number; width: number; height: number } } {
+  let cx: number, cy: number, bw: number, bh: number;
+  if (opts.viewport !== undefined) {
+    const v = opts.viewport;
+    cx = v.x + v.width / 2;
+    cy = v.y + v.height / 2;
+    bw = v.width;
+    bh = v.height;
+  } else {
+    const b = scanBounds(doc, seed, ctxs, indices);
+    if (b === null) {
+      cx = 0;
+      cy = 0;
+      bw = FALLBACK_VIEW;
+      bh = FALLBACK_VIEW;
+    } else {
+      cx = (b.minX + b.maxX) / 2;
+      cy = (b.minY + b.maxY) / 2;
+      bw = Math.max(b.maxX - b.minX, 1e-3) * (1 + 2 * MARGIN);
+      bh = Math.max(b.maxY - b.minY, 1e-3) * (1 + 2 * MARGIN);
+    }
+  }
+  // Uniform (square-pixel) scale that fits the world box into the frame.
+  const pxScale = Math.min(frameW / bw, frameH / bh);
+  const worldW = frameW / pxScale;
+  const worldH = frameH / pxScale;
+  const vx = cx - worldW / 2;
+  const vy = cy - worldH / 2;
+  return { vp: { vx, vy, pxScale }, rect: { x: vx, y: vy, width: worldW, height: worldH } };
+}
+
+/** Rasterize one frame at (W×H) with the given viewport into straight RGBA8. */
+function renderOneFrame(fx: Effect, ctxs: LayerCtx[], vp: Viewport, W: number, H: number, bg: Background): Uint8Array {
+  const fb = new Framebuffer(W, H, bg);
+  fx.layers.forEach((ls, li) => {
+    const ctx = ctxs[li]!;
+    if (!ls.layer.enabled) return;
+    const count = ls.count;
+    if (count === 0) return;
+    computeRenderState(ls, ctx.buffers);
+    for (let j = 0; j < count; j++) {
+      const q = quadFor(ctx, ls, j, fx.emitterX, fx.emitterY);
+      drawSprite(fb.data, W, H, ctx.tex, { cx: q.cx, cy: q.cy, cw: q.cw, ch: q.ch }, vp, {
+        worldX: q.worldX,
+        worldY: q.worldY,
+        ax: q.ax,
+        ay: q.ay,
+        rot: q.rot,
+        tintR: q.tintR,
+        tintG: q.tintG,
+        tintB: q.tintB,
+        alpha: q.alpha,
+        blend: ctx.blend,
+      });
+    }
+  });
+  return fb.toRGBA8();
+}
+
+/** Box-downsample a straight-RGBA8 frame rendered at ss× into 1× (supersample). */
+function downsample(hi: Uint8Array, W: number, H: number, ss: number): Uint8Array {
+  const w = W / ss;
+  const h = H / ss;
+  const out = new Uint8Array(w * h * 4);
+  const n = ss * ss;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      let r = 0, g = 0, b = 0, a = 0;
+      for (let dy = 0; dy < ss; dy++) {
+        for (let dx = 0; dx < ss; dx++) {
+          const i = ((y * ss + dy) * W + (x * ss + dx)) * 4;
+          r += hi[i]!;
+          g += hi[i + 1]!;
+          b += hi[i + 2]!;
+          a += hi[i + 3]!;
+        }
+      }
+      const o = (y * w + x) * 4;
+      out[o] = Math.round(r / n);
+      out[o + 1] = Math.round(g / n);
+      out[o + 2] = Math.round(b / n);
+      out[o + 3] = Math.round(a / n);
+    }
+  }
+  return out;
+}
+
+/** Assemble N frames into one contact sheet over `bg` (empty trailing cells keep
+ * the background). Grid: ceil(√N) columns (fact 7). */
+function assembleSheet(
+  frames: RenderedImage[],
+  cols: number,
+  rows: number,
+  frameW: number,
+  frameH: number,
+  bg: Background,
+): RenderedImage {
+  const sheetW = cols * frameW;
+  const sheetH = rows * frameH;
+  const sheet = new Framebuffer(sheetW, sheetH, bg).toRGBA8();
+  frames.forEach((frame, idx) => {
+    const col = idx % cols;
+    const row = Math.floor(idx / cols);
+    const ox = col * frameW;
+    const oy = row * frameH;
+    for (let y = 0; y < frameH; y++) {
+      const srcRow = y * frameW * 4;
+      const dstRow = ((oy + y) * sheetW + ox) * 4;
+      sheet.set(frame.rgba.subarray(srcRow, srcRow + frameW * 4), dstRow);
+    }
+  });
+  return { rgba: sheet, width: sheetW, height: sheetH };
+}
+
+/** Render an effect to frame(s) / a contact sheet. Pure & deterministic. */
+export function renderEffect(doc: ParticleDoc, opts: RenderOptions = {}): RenderResult {
+  const seed = (opts.seed ?? doc.seed) >>> 0;
+  const layout = opts.layout ?? "sheet";
+  const ss = opts.supersample ?? 1;
+  if (ss !== 1 && ss !== 2 && ss !== 4) throw new RenderError("supersample must be 1, 2, or 4");
+
+  // Requested output size (frame size), 1024-longest-edge cap (fact 7).
+  let reqW = Math.round(opts.width ?? DEFAULT_SIZE);
+  let reqH = Math.round(opts.height ?? DEFAULT_SIZE);
+  if (reqW < 1 || reqH < 1) throw new RenderError("width and height must be >= 1");
+  if (Math.max(reqW, reqH) > MAX_EDGE) {
+    throw new RenderError(`width/height cap is ${MAX_EDGE}px on the longest edge; requested ${reqW}x${reqH}`);
+  }
+
+  const bg = parseBackground(opts.background);
+  const warnings: string[] = [];
+  const ctxs = buildLayerCtxs(doc, warnings); // may throw RenderError (unsupported embedded)
+
+  const completionTime = probeCompletion(doc, seed);
+  const end = completionTime ?? doc.duration;
+  const { times, indices } = resolveTimes(opts, end);
+  const N = times.length;
+
+  // Sheet frame size: shrink so the sheet's longest edge stays <= 1536 (fact 7).
+  let cols = 0;
+  let rows = 0;
+  let frameW = reqW;
+  let frameH = reqH;
+  if (layout === "sheet") {
+    cols = Math.ceil(Math.sqrt(N));
+    rows = Math.ceil(N / cols);
+    frameW = Math.min(reqW, Math.floor(SHEET_MAX_EDGE / cols));
+    frameH = Math.min(reqH, Math.floor(SHEET_MAX_EDGE / rows));
+    frameW = Math.max(1, frameW);
+    frameH = Math.max(1, frameH);
+  }
+
+  const { vp, rect } = computeViewport(opts, doc, seed, ctxs, indices, frameW, frameH);
+  // Supersample: render at ss× then box-downsample. Viewport origin unchanged;
+  // pxScale scales with ss so the framed world region is identical.
+  const rW = frameW * ss;
+  const rH = frameH * ss;
+  const rvp: Viewport = { vx: vp.vx, vy: vp.vy, pxScale: vp.pxScale * ss };
+
+  // Render each UNIQUE snapped index once (monotonic stepping), then map back.
+  const uniqueSorted = Array.from(new Set(indices)).sort((a, b) => a - b);
+  const byIndex = new Map<number, Uint8Array>();
+  const fx = new Effect(doc, { seed });
+  let step = 0;
+  for (const target of uniqueSorted) {
+    while (step < target) {
+      fx.step(DT);
+      step++;
+    }
+    const hi = renderOneFrame(fx, ctxs, rvp, rW, rH, bg);
+    byIndex.set(target, ss === 1 ? hi : downsample(hi, rW, rH, ss));
+  }
+
+  const frames: RenderedImage[] = indices.map((idx) => ({
+    rgba: byIndex.get(idx)!,
+    width: frameW,
+    height: frameH,
+  }));
+
+  const renderHash = fnv1aString(
+    [
+      serializeParticle(doc),
+      seed,
+      times.join(","),
+      `${frameW}x${frameH}`,
+      `${rect.x},${rect.y},${rect.width},${rect.height}`,
+      opts.background ?? "checker",
+      layout,
+      ss,
+    ].join("|"),
+  );
+
+  if (layout === "separate") {
+    return {
+      layout,
+      images: frames.map((f) => ({ rgba: f.rgba, width: f.width, height: f.height })),
+      frames,
+      frameWidth: frameW,
+      frameHeight: frameH,
+      snappedTimes: times,
+      viewport: rect,
+      grid: null,
+      renderHash,
+      warnings,
+      completionTime,
+    };
+  }
+
+  const sheet = assembleSheet(frames, cols, rows, frameW, frameH, bg);
+  return {
+    layout,
+    images: [sheet],
+    frames,
+    frameWidth: frameW,
+    frameHeight: frameH,
+    snappedTimes: times,
+    viewport: rect,
+    grid: { cols, rows },
+    renderHash,
+    warnings,
+    completionTime,
+  };
+}

@@ -1,0 +1,20 @@
+{
+  "tex-circle-soft": "4b23ec09",
+  "tex-circle-hard": "26dd1591",
+  "tex-square": "72eba789",
+  "tex-spark": "c9efe6e9",
+  "tex-smoke": "8511ed83",
+  "blend-normal": "49417115",
+  "blend-add": "16c1a885",
+  "blend-multiply": "9e33e0cd",
+  "blend-screen": "b45dc65d",
+  "blend-erase": "0e0f2705",
+  "flipbook-2x2": "4c5e932c",
+  "stretch-velocity": "ef0611fa",
+  "flip-x": "b044289a",
+  "embedded-png": "a4620626",
+  "preset-explosion-t0.2": "c496637a",
+  "preset-explosion-t0.6": "ef749827",
+  "preset-fire-t0.2": "43186857",
+  "preset-fire-t0.6": "d105f0b7"
+}

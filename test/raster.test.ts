@@ -1,0 +1,148 @@
+// Raster unit tests (MCP_M1_PLAN item 9): blend equations vs hand-computed
+// premultiplied vectors (all five modes, incl. erase rgb+a); the tint ×
+// premultiply source-fragment math; a flip mirror; and the un-premultiply
+// round-trip. Bilinear known-value coverage is exercised through the framebuffer.
+import { describe, it, expect } from "vitest";
+import { blendNormal, blendAdd, blendMultiply, blendScreen, blendErase } from "../src/raster/blend.js";
+import { Framebuffer, parseBackground } from "../src/raster/framebuffer.js";
+import { drawSprite } from "../src/raster/sprite.js";
+import { prepareTexture } from "../src/raster/texture.js";
+import type { ParticleDoc } from "@particlr/runtime";
+
+const approx = (a: number, b: number, eps = 1e-6): boolean => Math.abs(a - b) < eps;
+
+describe("blend equations (premultiplied, clamp[0,1])", () => {
+  // src = premultiplied (0.4, 0.0, 0.0, 0.5); dst = premultiplied (0.0, 0.2, 0.0, 0.8).
+  const s = [0.4, 0.0, 0.0, 0.5] as const;
+  const d = [0.0, 0.2, 0.0, 0.8] as const;
+
+  it("normal: src + dst·(1−src.a)", () => {
+    const inv = 1 - s[3]; // 0.5
+    expect(blendNormal(...s, ...d)).toEqual([
+      s[0] + d[0] * inv,
+      s[1] + d[1] * inv,
+      s[2] + d[2] * inv,
+      s[3] + d[3] * inv,
+    ]);
+  });
+
+  it("add: src + dst (clamped)", () => {
+    expect(blendAdd(0.7, 0, 0, 0.5, 0.6, 0, 0, 0.9)).toEqual([1, 0, 0, 1]); // 1.3→1, 1.4→1
+  });
+
+  it("multiply: src.rgb·dst.rgb + dst.rgb·(1−src.a); a = src.a + dst.a·(1−src.a)", () => {
+    const inv = 1 - s[3];
+    const out = blendMultiply(...s, ...d);
+    expect(approx(out[0], s[0] * d[0] + d[0] * inv)).toBe(true);
+    expect(approx(out[1], s[1] * d[1] + d[1] * inv)).toBe(true);
+    expect(approx(out[3], s[3] + d[3] * inv)).toBe(true);
+  });
+
+  it("screen: src.rgb + dst.rgb·(1−src.rgb); a = src.a + dst.a·(1−src.a)", () => {
+    const out = blendScreen(...s, ...d);
+    expect(approx(out[0], s[0] + d[0] * (1 - s[0]))).toBe(true);
+    expect(approx(out[1], s[1] + d[1] * (1 - s[1]))).toBe(true);
+    expect(approx(out[3], s[3] + d[3] * (1 - s[3]))).toBe(true);
+  });
+
+  it("erase: dst·(1−src.a) for rgb AND alpha", () => {
+    const inv = 1 - s[3];
+    expect(blendErase(...s, ...d)).toEqual([d[0] * inv, d[1] * inv, d[2] * inv, d[3] * inv]);
+  });
+});
+
+describe("framebuffer un-premultiply round-trip", () => {
+  it("solid color survives premultiply → un-premultiply within 1 LSB", () => {
+    const bg = parseBackground("#3366cc");
+    const fb = new Framebuffer(2, 2, bg);
+    const rgba = fb.toRGBA8();
+    expect(Array.from(rgba.subarray(0, 4))).toEqual([0x33, 0x66, 0xcc, 0xff]);
+  });
+
+  it("transparent background is all zeros", () => {
+    const fb = new Framebuffer(2, 2, parseBackground("transparent"));
+    expect(Array.from(fb.toRGBA8())).toEqual(new Array(16).fill(0));
+  });
+});
+
+describe("source fragment + flip", () => {
+  const doc = { textures: {} } as unknown as ParticleDoc;
+
+  it("tint colors the sprite (red tint ⇒ red, zeroed green/blue at the center)", () => {
+    // A single opaque hard-circle sprite tinted red over transparent: the source
+    // fragment src.rgb = texelPM.rgb·tintRGB·a zeroes the G/B channels.
+    const fb = new Framebuffer(32, 32, parseBackground("transparent"));
+    const tex = prepareTexture("circle-hard", doc).tex;
+    drawSprite(fb.data, 32, 32, tex, { cx: 0, cy: 0, cw: tex.width, ch: tex.height }, { vx: -16, vy: -16, pxScale: 1 }, {
+      worldX: 0,
+      worldY: 0,
+      ax: tex.width, // 1:1 world/pixel, uniform scale
+      ay: tex.height,
+      rot: 0,
+      tintR: 1,
+      tintG: 0,
+      tintB: 0,
+      alpha: 1,
+      blend: (sr, sg, sb, sa, dr, dg, db, da) => [sr + dr * (1 - sa), sg + dg * (1 - sa), sb + db * (1 - sa), sa + da * (1 - sa)],
+    });
+    const rgba = fb.toRGBA8();
+    const ci = (16 * 32 + 16) * 4; // center pixel
+    expect(rgba[ci]).toBeGreaterThan(200); // red present
+    expect(rgba[ci + 1]).toBe(0); // green zeroed by tint
+    expect(rgba[ci + 2]).toBe(0); // blue zeroed by tint
+    expect(rgba[ci + 3]).toBeGreaterThan(200); // opaque center (hard circle)
+  });
+
+  it("negative ax mirrors horizontally (flip is a real mirror, not a UV flip)", () => {
+    // An "L"-shaped 2×2 premultiplied texture: opaque top-left only.
+    const tex = { width: 2, height: 2, pmx: new Float32Array([1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]) };
+    const cell = { cx: 0, cy: 0, cw: 2, ch: 2 };
+    const vp = { vx: 0, vy: 0, pxScale: 1 };
+    const noFlip = new Framebuffer(2, 2, parseBackground("transparent"));
+    drawSprite(noFlip.data, 2, 2, tex, cell, vp, {
+      worldX: 1,
+      worldY: 1,
+      ax: 2,
+      ay: 2,
+      rot: 0,
+      tintR: 1,
+      tintG: 1,
+      tintB: 1,
+      alpha: 1,
+      blend: (sr, sg, sb, sa) => [sr, sg, sb, sa],
+    });
+    const flipped = new Framebuffer(2, 2, parseBackground("transparent"));
+    drawSprite(flipped.data, 2, 2, tex, cell, vp, {
+      worldX: 1,
+      worldY: 1,
+      ax: -2, // mirror X
+      ay: 2,
+      rot: 0,
+      tintR: 1,
+      tintG: 1,
+      tintB: 1,
+      alpha: 1,
+      blend: (sr, sg, sb, sa) => [sr, sg, sb, sa],
+    });
+    const a = noFlip.toRGBA8();
+    const b = flipped.toRGBA8();
+    // Top-left opaque unflipped → top-RIGHT opaque flipped.
+    expect(a[3]).toBeGreaterThan(0); // (0,0) covered
+    expect(b[3]).toBe(0); // (0,0) empty after mirror
+    expect(b[7]).toBeGreaterThan(0); // (1,0) covered after mirror
+  });
+});
+
+describe("texture prep", () => {
+  it("rejects a non-PNG embedded texture actionably", () => {
+    const doc = { textures: { t: "data:image/webp;base64,AAAA" } } as unknown as ParticleDoc;
+    expect(() => prepareTexture("user:t", doc)).toThrow(/webp|aren't supported/i);
+  });
+
+  it("falls back to the soft circle with a warning for a missing user texture", () => {
+    const doc = { textures: {} } as unknown as ParticleDoc;
+    const r = prepareTexture("user:missing", doc);
+    expect(r.warning).toMatch(/missing/i);
+    expect(r.tex.width).toBe(64); // circle-soft
+  });
+});

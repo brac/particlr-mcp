@@ -4,7 +4,8 @@
   "compilerOptions": {
     "baseUrl": ".",
     "paths": {
-      "@particlr/runtime": ["../runtime/src/index.ts"]
+      "@particlr/runtime": ["../runtime/src/index.ts"],
+      "@particlr/runtime/textures": ["../runtime/src/textures.ts"]
     },
     "types": ["node"]
   },

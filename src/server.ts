@@ -14,6 +14,7 @@ import {
   getPresetOutputShape,
 } from "./tools/presets.js";
 import { handleGetReference, getReferenceInputShape, getReferenceOutputShape } from "./tools/reference.js";
+import { handleRender, renderInputShape, renderOutputShape } from "./tools/render.js";
 import { registerResources } from "./resources.js";
 
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
@@ -89,6 +90,24 @@ export function createServer(): McpServer {
       annotations: READ_ONLY,
     },
     async (args) => handleGetReference(args),
+  );
+
+  server.registerTool(
+    "render_effect",
+    {
+      title: "Render Effect",
+      description:
+        "CPU-rasterize a .prt effect to PNG image(s): by default one contact-sheet PNG of 16 frames evenly spaced over " +
+        "[0, completion||duration], auto-framed. All builtin + embedded-PNG textures, all five blend modes, flipbook, " +
+        "stretch/velocity-align/flip, and layer draw order are rendered; TRAILS and DISSOLVE are NOT rasterized in M1 " +
+        "(a trail/dissolve doc still renders its sprites). Deterministic: frames snap to the same 1/60 trajectory as " +
+        "simulate_effect. Returns image block(s) + a renderHash, the snapped times, the viewport, and the grid. " +
+        "An invalid doc returns validate-shaped errors.",
+      inputSchema: renderInputShape,
+      outputSchema: renderOutputShape,
+      annotations: READ_ONLY,
+    },
+    async (args) => handleRender(args),
   );
 
   registerResources(server);

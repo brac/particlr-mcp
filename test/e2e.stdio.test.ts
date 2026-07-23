@@ -12,6 +12,13 @@ import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { decodePng } from "../src/png/decode.js";
+
+interface ImageBlock {
+  type: string;
+  data: string;
+  mimeType: string;
+}
 
 const testDir = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(testDir, "..", "..", ".."); // packages/mcp/test -> repo root
@@ -36,12 +43,19 @@ beforeAll(() => {
 }, 180_000);
 
 describe("stdio e2e (built bin over the SDK client)", () => {
-  it("lists exactly the five M0 tools", async () => {
+  it("lists exactly the six tools (M0 five + render_effect)", async () => {
     const client = await connect();
     try {
       const { tools } = await client.listTools();
       const names = tools.map((t) => t.name).sort();
-      expect(names).toEqual(["get_preset", "get_reference", "list_presets", "simulate_effect", "validate_effect"]);
+      expect(names).toEqual([
+        "get_preset",
+        "get_reference",
+        "list_presets",
+        "render_effect",
+        "simulate_effect",
+        "validate_effect",
+      ]);
     } finally {
       await client.close();
     }
@@ -118,5 +132,65 @@ describe("stdio e2e (built bin over the SDK client)", () => {
 
     expect(hash1).toMatch(/^[0-9a-f]{8}$/);
     expect(hash2).toBe(hash1);
+  });
+
+  it("render_effect returns a decodable default contact sheet with the documented grid", async () => {
+    const client = await connect();
+    try {
+      const res = await client.callTool({ name: "render_effect", arguments: { doc: explosionText, seed: 7 } });
+      expect(res.isError).toBeFalsy();
+      const sc = res.structuredContent as {
+        layout: string;
+        imageCount: number;
+        grid: { cols: number; rows: number };
+        snappedTimes: number[];
+        frameWidth: number;
+        frameHeight: number;
+      };
+      expect(sc.layout).toBe("sheet");
+      expect(sc.imageCount).toBe(1);
+      expect(sc.snappedTimes.length).toBe(16); // default 16 frames
+      expect(sc.grid).toEqual({ cols: 4, rows: 4 }); // ceil(sqrt(16)) = 4
+      const images = (res.content as unknown[]).filter((c): c is ImageBlock => (c as ImageBlock).type === "image");
+      expect(images.length).toBe(1);
+      expect(images[0]!.mimeType).toBe("image/png");
+      // Decode with OUR decoder — the sheet is 4·frameW × 4·frameH.
+      const png = decodePng(new Uint8Array(Buffer.from(images[0]!.data, "base64")));
+      expect(png.width).toBe(sc.grid.cols * sc.frameWidth);
+      expect(png.height).toBe(sc.grid.rows * sc.frameHeight);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("render_effect renderHash AND PNG bytes are identical across two fresh processes", async () => {
+    const args = { name: "render_effect", arguments: { doc: explosionText, seed: 42, frames: 4, width: 96, height: 96 } };
+
+    const c1 = await connect();
+    let hash1: string;
+    let png1: string;
+    try {
+      const r1 = await c1.callTool(args);
+      hash1 = (r1.structuredContent as { renderHash: string }).renderHash;
+      png1 = (r1.content as ImageBlock[]).find((c) => c.type === "image")!.data;
+    } finally {
+      await c1.close();
+    }
+
+    const c2 = await connect();
+    let hash2: string;
+    let png2: string;
+    try {
+      const r2 = await c2.callTool(args);
+      hash2 = (r2.structuredContent as { renderHash: string }).renderHash;
+      png2 = (r2.content as ImageBlock[]).find((c) => c.type === "image")!.data;
+    } finally {
+      await c2.close();
+    }
+
+    expect(hash1).toMatch(/^[0-9a-f]{8}$/);
+    expect(hash2).toBe(hash1);
+    // Same machine, same Node major ⇒ byte-identical PNG (valid per fact 4/5).
+    expect(png2).toBe(png1);
   });
 });
