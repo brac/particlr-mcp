@@ -34,6 +34,41 @@ emitter motion** (a comet tail shed by a moving source, rocket smoke left behind
 ship) collapse to look like a local layer. Per-particle `trail` ribbons and each
 particle's own velocity **do** render — those you can trust here.
 
+## Iterating efficiently: handles and patches
+
+Resending the whole document to every tool on every iteration is the single biggest
+token cost of this loop. Use **session handles** instead:
+
+1. **`open_effect { doc }`** once — it validates the doc and returns a `handle`
+   (`"fx-1"`, …). The server keeps the canonical doc; you don't resend it.
+2. **`patch_effect { handle, ops }`** to change it — send only the diff. `ops` is a
+   short list of RFC 6902 operations (`replace` / `add` / `remove`) addressing fields
+   by JSON Pointer. Examples:
+   - Nudge one curve key's alpha:
+     `{ "op": "replace", "path": "/layers/0/overLifetime/color/keys/2/a", "value": 0 }`
+   - Raise a cap: `{ "op": "replace", "path": "/layers/1/emission/maxParticles", "value": 180 }`
+   - Append a burst: `{ "op": "add", "path": "/layers/0/emission/bursts/-", "value": { "time": 0.5, "count": 8, "spread": 0, "cycles": 1, "interval": 0, "probability": 1 } }`
+   - Drop a module: `{ "op": "remove", "path": "/layers/0/noise" }`
+   Patches apply in order and are **all-or-nothing**: if any op has a bad path/index,
+   or the patched doc fails validation (e.g. `duration: -1`), nothing is stored and
+   the response names the failing op — the handle still holds the last good doc.
+3. **`validate_effect` / `simulate_effect` / `render_effect` with `{ handle }`**
+   instead of `{ doc }` — same output, no document resend. (`seed`, `frames`,
+   `overrunSeconds`, etc. still work alongside a handle.)
+4. **`get_effect { handle }`** at the end to pull the canonical text for delivery.
+
+Handles live **only for the current session (the server process)** and do not
+survive a reconnect — they are a working buffer, not storage. `get_effect` the final
+`.prt` before you finish.
+
+**Loop-seam check for looping effects.** A default contact sheet spans `[0, duration]`,
+so it never shows the wrap itself — a pop or gap at the seam stays invisible. As a
+final verification for any `looping: true` effect, render across the seam:
+`render_effect { handle, overrunSeconds: 0.5 }` extends the frame range to
+`duration + 0.5s` (looping docs only; ignored with a warning otherwise). Check that
+the frames just before and just after `duration` blend continuously — no sudden empty
+frame, no brightness jump.
+
 ## The mental model
 
 A `.prt` is one document with `duration` (seconds), `looping`, `seed`, optional
@@ -258,6 +293,23 @@ any spell school.
 
 Because identity is 1/white, **an effect with params still renders and validates
 exactly as authored** — the render you see is the `default`-valued instance.
+
+## Perceived continuity: a band is many dim particles, not few bright ones
+
+A continuous-looking shape — a beam, a rim, a dome membrane, a ribbon of energy —
+is an **optical sum of many overlapping particles**, not a handful of big bright
+ones. This is the trap `simulate_effect` cannot see: it reports perfectly healthy
+counts and bounds while `render_effect` shows **beads on a string** — a dotted line
+of separate blobs where you wanted a solid band.
+
+The diagnosis rule: if simulate looks fine but the render reads as discrete dots,
+you have too few particles each too bright. **Raise the emission rate (more, closer
+particles) and lower the per-particle alpha and/or size** so their overlap sums back
+to the target brightness. Ten particles at `a: 0.15` packed edge-to-edge read as one
+smooth glowing band; three at `a: 0.8` read as three dots. This is exactly how the
+aura base-glow pattern works (many low-alpha `add` sprites), and it is the fix for
+domes, shields, beams, and any effect that must look like a surface rather than a
+scatter.
 
 ## Common mistakes — and the feedback signal each gives
 

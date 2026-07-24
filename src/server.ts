@@ -1,10 +1,22 @@
 // createServer — the McpServer factory (unit-testable without a transport).
-// Registers the five M0 tools and the two resources. All M0 tools are read-only
-// (readOnlyHint: true, openWorldHint: false) — they compute over their inputs
-// and the shipped corpus, touching no external world.
+// Registers nine tools (the six read-only feedback tools + the three M2.5 session-
+// handle tools open/patch/get_effect) and the three resources. The read-only tools
+// (readOnlyHint: true, openWorldHint: false) compute over their inputs and the
+// shipped corpus; the handle tools mutate in-process session state only.
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { handleValidate, validateInputShape, validateOutputShape } from "./tools/validate.js";
 import { handleSimulate, simulateInputShape, simulateOutputShape } from "./tools/simulate.js";
+import {
+  handleOpenEffect,
+  handlePatchEffect,
+  handleGetEffect,
+  openEffectInputShape,
+  openEffectOutputShape,
+  patchEffectInputShape,
+  patchEffectOutputShape,
+  getEffectInputShape,
+  getEffectOutputShape,
+} from "./tools/handles.js";
 import {
   handleListPresets,
   handleGetPreset,
@@ -18,6 +30,14 @@ import { handleRender, renderInputShape, renderOutputShape } from "./tools/rende
 import { registerResources } from "./resources.js";
 
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
+// open_effect / patch_effect mutate in-process session state (the handle store)
+// only — not read-only, but non-destructive and touching no external world.
+const SESSION_WRITE = {
+  readOnlyHint: false,
+  destructiveHint: false,
+  idempotentHint: false,
+  openWorldHint: false,
+} as const;
 
 export function createServer(): McpServer {
   const server = new McpServer({ name: "particlr-mcp", version: "0.0.0" });
@@ -108,6 +128,52 @@ export function createServer(): McpServer {
       annotations: READ_ONLY,
     },
     async (args) => handleRender(args),
+  );
+
+  server.registerTool(
+    "open_effect",
+    {
+      title: "Open Effect",
+      description:
+        "Validate a .prt document and store it under a session handle so you can iterate without resending the text. " +
+        "Returns the handle + validate fields (ok, schemaVersion, warnings, errors); pass the handle to " +
+        "patch_effect / validate_effect / simulate_effect / render_effect. " +
+        "Handles live only for this session (server process); they do not survive a reconnect. Capped at 64 per session.",
+      inputSchema: openEffectInputShape,
+      outputSchema: openEffectOutputShape,
+      annotations: SESSION_WRITE,
+    },
+    async (args) => handleOpenEffect(args),
+  );
+
+  server.registerTool(
+    "patch_effect",
+    {
+      title: "Patch Effect",
+      description:
+        "Apply a small list of RFC 6902 ops (replace/add/remove) to a stored effect, then re-validate. " +
+        "Iterate by sending only the diff, not the whole document. Any failure — bad path/index or a post-patch " +
+        "validation error — rolls back: the stored doc is left unchanged and the failing op index is named. " +
+        "Handles live only for this session (server process); they do not survive a reconnect.",
+      inputSchema: patchEffectInputShape,
+      outputSchema: patchEffectOutputShape,
+      annotations: SESSION_WRITE,
+    },
+    async (args) => handlePatchEffect(args),
+  );
+
+  server.registerTool(
+    "get_effect",
+    {
+      title: "Get Effect",
+      description:
+        "Fetch the canonical stored .prt text for a handle — use this for final delivery/export after iterating. " +
+        "Handles live only for this session (server process); they do not survive a reconnect.",
+      inputSchema: getEffectInputShape,
+      outputSchema: getEffectOutputShape,
+      annotations: READ_ONLY,
+    },
+    async (args) => handleGetEffect(args),
   );
 
   registerResources(server);

@@ -27,6 +27,12 @@ const explosionText = readFileSync(resolve(repoRoot, "presets", "explosion.prt")
 // A trail-bearing doc (perParticle ribbon) passed AS a doc string to the built bin —
 // exercises the M2 trail pass across the process boundary.
 const cometText = readFileSync(resolve(testDir, "fixtures", "comet.prt"), "utf8");
+// A looping doc (shield-shimmer, duration 2.5) for the M2.5 loop-seam overrun, and a
+// non-looping doc (dust-puff) for the ignored-with-warning branch.
+const shieldText = readFileSync(resolve(repoRoot, "presets", "shield-shimmer.prt"), "utf8");
+const shieldDuration = (JSON.parse(shieldText) as { duration: number }).duration;
+const dustPuffText = readFileSync(resolve(repoRoot, "presets", "dust-puff.prt"), "utf8");
+const dustPuffDuration = (JSON.parse(dustPuffText) as { duration: number }).duration;
 
 async function connect(): Promise<Client> {
   const transport = new StdioClientTransport({ command: process.execPath, args: [binPath] });
@@ -46,15 +52,18 @@ beforeAll(() => {
 }, 180_000);
 
 describe("stdio e2e (built bin over the SDK client)", () => {
-  it("lists exactly the six tools (M0 five + render_effect)", async () => {
+  it("lists exactly the nine tools (six feedback + open/patch/get_effect)", async () => {
     const client = await connect();
     try {
       const { tools } = await client.listTools();
       const names = tools.map((t) => t.name).sort();
       expect(names).toEqual([
+        "get_effect",
         "get_preset",
         "get_reference",
         "list_presets",
+        "open_effect",
+        "patch_effect",
         "render_effect",
         "simulate_effect",
         "validate_effect",
@@ -236,5 +245,211 @@ describe("stdio e2e (built bin over the SDK client)", () => {
     expect(hash2).toBe(hash1);
     // Same machine, same Node major ⇒ byte-identical PNG (valid per fact 4/5).
     expect(png2).toBe(png1);
+  });
+});
+
+interface OpenResult {
+  handle: string | null;
+  ok: boolean;
+  errors: { path: string; message: string }[];
+}
+
+describe("session handles + loop seam (M2.5, through the real stdio child)", () => {
+  it("open_effect handle path is identity-preserving: simulate{handle} statehash == simulate{doc}", async () => {
+    const client = await connect();
+    try {
+      const opened = await client.callTool({ name: "open_effect", arguments: { doc: explosionText } });
+      expect(opened.isError).toBeFalsy();
+      const handle = (opened.structuredContent as OpenResult).handle;
+      expect(handle).toMatch(/^fx-\d+$/);
+
+      const args = { seed: 7, duration: 1 };
+      const byHandle = await client.callTool({ name: "simulate_effect", arguments: { handle, ...args } });
+      const byDoc = await client.callTool({ name: "simulate_effect", arguments: { doc: explosionText, ...args } });
+      const h1 = (byHandle.structuredContent as { statehash: string }).statehash;
+      const h2 = (byDoc.structuredContent as { statehash: string }).statehash;
+      expect(h1).toMatch(/^[0-9a-f]{8}$/);
+      expect(h2).toBe(h1);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("patch_effect one-leaf change: get_effect shows it and the statehash moves", async () => {
+    const client = await connect();
+    try {
+      const opened = await client.callTool({ name: "open_effect", arguments: { doc: explosionText } });
+      const handle = (opened.structuredContent as OpenResult).handle!;
+
+      // Pre-patch statehash uses the doc's OWN seed (no override) so the seed change bites.
+      const pre = await client.callTool({ name: "simulate_effect", arguments: { handle, duration: 1 } });
+      const preHash = (pre.structuredContent as { statehash: string }).statehash;
+
+      const patched = await client.callTool({
+        name: "patch_effect",
+        arguments: { handle, ops: [{ op: "replace", path: "/seed", value: 424242 }] },
+      });
+      expect(patched.isError).toBeFalsy();
+      expect((patched.structuredContent as OpenResult).ok).toBe(true);
+
+      const got = await client.callTool({ name: "get_effect", arguments: { handle } });
+      const doc = (got.structuredContent as { doc: string }).doc;
+      expect(doc).toContain("424242"); // the change is in the stored canonical doc
+
+      const post = await client.callTool({ name: "simulate_effect", arguments: { handle, duration: 1 } });
+      const postHash = (post.structuredContent as { statehash: string }).statehash;
+      expect(postHash).not.toBe(preHash); // a different seed ⇒ a different final state
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("rollback: a bad-path op errors on its op index and leaves the stored doc unchanged", async () => {
+    const client = await connect();
+    try {
+      const opened = await client.callTool({ name: "open_effect", arguments: { doc: explosionText } });
+      const handle = (opened.structuredContent as OpenResult).handle!;
+      const before = (
+        (await client.callTool({ name: "get_effect", arguments: { handle } })).structuredContent as { doc: string }
+      ).doc;
+
+      const bad = await client.callTool({
+        name: "patch_effect",
+        arguments: {
+          handle,
+          ops: [
+            { op: "replace", path: "/seed", value: 1 }, // op 0 ok
+            { op: "remove", path: "/layers/99/blend" }, // op 1 bad index
+          ],
+        },
+      });
+      expect(bad.isError).toBe(true);
+      expect((bad.structuredContent as OpenResult).errors[0]!.path).toBe("ops/1");
+
+      const after = (
+        (await client.callTool({ name: "get_effect", arguments: { handle } })).structuredContent as { doc: string }
+      ).doc;
+      expect(after).toBe(before); // rollback: even op 0 did not persist
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("rollback: a valid op that produces an invalid doc returns a validate-shaped error, doc unchanged", async () => {
+    const client = await connect();
+    try {
+      const opened = await client.callTool({ name: "open_effect", arguments: { doc: explosionText } });
+      const handle = (opened.structuredContent as OpenResult).handle!;
+      const before = (
+        (await client.callTool({ name: "get_effect", arguments: { handle } })).structuredContent as { doc: string }
+      ).doc;
+
+      const bad = await client.callTool({
+        name: "patch_effect",
+        arguments: { handle, ops: [{ op: "replace", path: "/duration", value: -1 }] },
+      });
+      expect(bad.isError).toBe(true);
+      const sc = bad.structuredContent as { ok: boolean; errors: { path: string; message: string }[] };
+      expect(sc.ok).toBe(false);
+      expect(sc.errors.length).toBeGreaterThan(0); // validate-shaped errors
+
+      const after = (
+        (await client.callTool({ name: "get_effect", arguments: { handle } })).structuredContent as { doc: string }
+      ).doc;
+      expect(after).toBe(before);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("unknown handle errors; and a fresh process does not see another process's handle", async () => {
+    // Client 1 opens a handle, then dies.
+    const c1 = await connect();
+    let handle: string;
+    try {
+      const opened = await c1.callTool({ name: "open_effect", arguments: { doc: explosionText } });
+      handle = (opened.structuredContent as OpenResult).handle!;
+      // Same-process unknown handle → isError.
+      const miss = await c1.callTool({ name: "get_effect", arguments: { handle: "fx-999" } });
+      expect(miss.isError).toBe(true);
+      expect((miss.structuredContent as { errors: { path: string }[] }).errors[0]!.path).toBe("handle");
+    } finally {
+      await c1.close(); // kills the first server process (and its handle store)
+    }
+
+    // Client 2 is a fresh process: client 1's handle is gone.
+    const c2 = await connect();
+    try {
+      const cross = await c2.callTool({ name: "get_effect", arguments: { handle } });
+      expect(cross.isError).toBe(true);
+    } finally {
+      await c2.close();
+    }
+  });
+
+  it("render_effect{overrunSeconds} on a looping doc shows frames past duration, stable across processes", async () => {
+    const args = {
+      name: "render_effect",
+      arguments: { doc: shieldText, seed: 5, frames: 8, width: 96, height: 96, overrunSeconds: 0.5 },
+    };
+
+    const c1 = await connect();
+    let hash1: string;
+    let times1: number[];
+    try {
+      const r1 = await c1.callTool(args);
+      expect(r1.isError).toBeFalsy();
+      const sc = r1.structuredContent as { renderHash: string; snappedTimes: number[] };
+      hash1 = sc.renderHash;
+      times1 = sc.snappedTimes;
+    } finally {
+      await c1.close();
+    }
+    // Some frames sit PAST the loop seam (duration).
+    expect(Math.max(...times1)).toBeGreaterThan(shieldDuration);
+
+    const c2 = await connect();
+    let hash2: string;
+    try {
+      const r2 = await c2.callTool(args);
+      hash2 = (r2.structuredContent as { renderHash: string }).renderHash;
+    } finally {
+      await c2.close();
+    }
+    expect(hash1).toMatch(/^[0-9a-f]{8}$/);
+    expect(hash2).toBe(hash1); // the overrun render is deterministic across processes
+  });
+
+  it("render_effect{overrunSeconds} on a NON-looping doc warns and does not extend the range", async () => {
+    const client = await connect();
+    try {
+      const res = await client.callTool({
+        name: "render_effect",
+        arguments: { doc: dustPuffText, seed: 3, frames: 8, width: 96, height: 96, overrunSeconds: 0.5 },
+      });
+      expect(res.isError).toBeFalsy();
+      const sc = res.structuredContent as {
+        warnings: string[];
+        snappedTimes: number[];
+        completionTime: number | null;
+      };
+      expect(sc.warnings.some((w) => w.includes("not looping"))).toBe(true);
+      const end = sc.completionTime ?? dustPuffDuration;
+      expect(Math.max(...sc.snappedTimes)).toBeLessThanOrEqual(end + 1e-6);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("get_reference(authoring-guide) carries the new perceived-continuity guidance", async () => {
+    const client = await connect();
+    try {
+      const gr = await client.callTool({ name: "get_reference", arguments: { topic: "authoring-guide" } });
+      const text = (gr.structuredContent as { text: string }).text;
+      expect(text).toContain("Perceived continuity");
+      expect(text).toContain("Iterating efficiently");
+    } finally {
+      await client.close();
+    }
   });
 });

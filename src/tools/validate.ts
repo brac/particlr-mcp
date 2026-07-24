@@ -5,10 +5,17 @@
 import { z } from "zod";
 import { parseParticle, serializeParticle, type ParticleDoc } from "@particlr/runtime";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import { resolveDocArg } from "./handles.js";
 
 // Raw ZodRawShape (NOT z.object) — the SDK 1.29 idiom (MCP_M0_PLAN fact 2).
+// `doc` OR `handle` (M2.5): pass a handle from open_effect to validate the stored
+// doc without resending its text.
 export const validateInputShape = {
-  doc: z.string().describe("The .prt document as a JSON string."),
+  doc: z.string().optional().describe("The .prt document as a JSON string."),
+  handle: z
+    .string()
+    .optional()
+    .describe("A handle from open_effect — use instead of doc to avoid resending the document."),
 } as const;
 
 const issue = z.object({
@@ -117,8 +124,10 @@ export function parseDocOrError(
   return { ok: true, doc, output };
 }
 
-export function handleValidate({ doc }: { doc: string }): CallToolResult {
-  const parsed = parseDocOrError(doc);
+export function handleValidate(args: { doc?: string; handle?: string }): CallToolResult {
+  const resolved = resolveDocArg(args);
+  if (!resolved.ok) return resolved.result;
+  const parsed = parseDocOrError(resolved.docText);
   if (!parsed.ok) return parsed.result;
   return structuredResult(parsed.output);
 }

@@ -7,12 +7,17 @@
 import { z } from "zod";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { parseDocOrError } from "./validate.js";
+import { resolveDocArg } from "./handles.js";
 import { renderEffect, DEFAULT_SIZE, MAX_EDGE, DEFAULT_FRAMES, MAX_FRAMES } from "../raster/render.js";
 import { encodePng } from "../png/encode.js";
 import { RenderError } from "../raster/errors.js";
 
 export const renderInputShape = {
-  doc: z.string().describe("The .prt document as a JSON string."),
+  doc: z.string().optional().describe("The .prt document as a JSON string."),
+  handle: z
+    .string()
+    .optional()
+    .describe("A handle from open_effect — use instead of doc to avoid resending the document."),
   seed: z.number().int().optional().describe("Override the doc's authored seed. Default: the doc's seed."),
   times: z
     .array(z.number().nonnegative())
@@ -25,6 +30,15 @@ export const renderInputShape = {
     .optional()
     .describe(`Number of evenly-spaced frames over [0, completion||duration]. Default ${DEFAULT_FRAMES}; max ${MAX_FRAMES}.`),
   fps: z.number().positive().optional().describe("Frames at 0, 1/fps, 2/fps … up to the range end. Overrides `frames`."),
+  overrunSeconds: z
+    .number()
+    .positive()
+    .max(10)
+    .optional()
+    .describe(
+      "Render past the loop seam: extends the frames/fps time range to duration + overrunSeconds. " +
+        "Looping docs only; ignored (with a warning) otherwise. Explicit `times` already accept any time.",
+    ),
   width: z.number().int().positive().optional().describe(`Frame width in px. Default ${DEFAULT_SIZE}; cap ${MAX_EDGE} longest edge.`),
   height: z.number().int().positive().optional().describe(`Frame height in px. Default ${DEFAULT_SIZE}; cap ${MAX_EDGE} longest edge.`),
   background: z
@@ -70,11 +84,13 @@ function errorResult(message: string): CallToolResult {
 }
 
 export function handleRender(args: {
-  doc: string;
+  doc?: string;
+  handle?: string;
   seed?: number;
   times?: number[];
   frames?: number;
   fps?: number;
+  overrunSeconds?: number;
   width?: number;
   height?: number;
   background?: string;
@@ -82,7 +98,9 @@ export function handleRender(args: {
   supersample?: 2 | 4;
   layout?: "sheet" | "separate";
 }): CallToolResult {
-  const parsed = parseDocOrError(args.doc);
+  const resolved = resolveDocArg(args);
+  if (!resolved.ok) return resolved.result;
+  const parsed = parseDocOrError(resolved.docText);
   if (!parsed.ok) return parsed.result; // invalid doc -> validate-shaped isError
 
   let result;
@@ -92,6 +110,7 @@ export function handleRender(args: {
       times: args.times,
       frames: args.frames,
       fps: args.fps,
+      overrunSeconds: args.overrunSeconds,
       width: args.width,
       height: args.height,
       background: args.background,

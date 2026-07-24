@@ -7,6 +7,7 @@ import { z } from "zod";
 import { Effect, MAX_DT } from "@particlr/runtime";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { parseDocOrError, structuredResult } from "./validate.js";
+import { resolveDocArg } from "./handles.js";
 import { hashEffect } from "../hash.js";
 
 const DEFAULT_DURATION = 3;
@@ -16,7 +17,11 @@ const DEFAULT_SAMPLE_INTERVAL = 0.1;
 const EPS = 1e-9;
 
 export const simulateInputShape = {
-  doc: z.string().describe("The .prt document as a JSON string."),
+  doc: z.string().optional().describe("The .prt document as a JSON string."),
+  handle: z
+    .string()
+    .optional()
+    .describe("A handle from open_effect — use instead of doc to avoid resending the document."),
   seed: z.number().int().optional().describe("Override the doc's authored seed. Default: the doc's seed."),
   duration: z
     .number()
@@ -63,13 +68,16 @@ export const simulateOutputShape = {
 const clampDt = (dt: number): number => (dt > MAX_DT ? MAX_DT : dt);
 
 export function handleSimulate(args: {
-  doc: string;
+  doc?: string;
+  handle?: string;
   seed?: number;
   duration?: number;
   dt?: number;
   sampleInterval?: number;
 }): CallToolResult {
-  const parsed = parseDocOrError(args.doc);
+  const resolved = resolveDocArg(args);
+  if (!resolved.ok) return resolved.result;
+  const parsed = parseDocOrError(resolved.docText);
   if (!parsed.ok) return parsed.result; // invalid doc -> validate-shaped error
   const doc = parsed.doc;
 

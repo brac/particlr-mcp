@@ -48,6 +48,10 @@ export interface RenderOptions {
   frames?: number;
   /** Frames at 0, 1/fps, 2/fps … up to the range end. Overrides `frames`. */
   fps?: number;
+  /** Extend the frames/fps time range to duration + overrunSeconds so the loop
+   * seam is visible. Looping docs only; ignored (with a warning) otherwise. The
+   * explicit `times` path already accepts any time. */
+  overrunSeconds?: number;
   width?: number;
   height?: number;
   background?: string;
@@ -420,7 +424,19 @@ export function renderEffect(doc: ParticleDoc, opts: RenderOptions = {}): Render
   const ctxs = buildLayerCtxs(doc, warnings); // may throw RenderError (unsupported embedded)
 
   const completionTime = probeCompletion(doc, seed);
-  const end = completionTime ?? doc.duration;
+  // Loop-seam overrun (M2.5): widen the frames/fps range past duration so the
+  // wrap is visible. Only meaningful for a looping doc — a non-looping doc has no
+  // seam to reveal, so we ignore the option and warn (never synthesize a wrap).
+  let end = completionTime ?? doc.duration;
+  if (opts.overrunSeconds !== undefined) {
+    if (doc.looping) {
+      end = (completionTime ?? doc.duration) + opts.overrunSeconds;
+    } else {
+      warnings.push(
+        "doc is not looping; overrunSeconds ignored (no seam to show — set looping: true or use explicit times)",
+      );
+    }
+  }
   const { times, indices } = resolveTimes(opts, end);
   const N = times.length;
 
