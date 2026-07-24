@@ -1,8 +1,10 @@
 // Copy the runtime-independent assets the built bin reads at runtime into
 // dist/assets/ (mirror of the runtime's copy-schema.mjs convention, MCP_M0_PLAN
 // fact 5):
-//   - presets/*.prt        -> dist/assets/presets/*.prt   (the 57-preset corpus)
-//   - docs/FORMAT_SPEC.md   -> dist/assets/FORMAT_SPEC.md  (the reference doc)
+//   - presets/*.prt         -> dist/assets/presets/*.prt      (the 57-preset corpus)
+//   - docs/FORMAT_SPEC.md    -> dist/assets/FORMAT_SPEC.md     (the reference doc)
+//   - src/assets/AUTHORING_GUIDE.md -> dist/assets/AUTHORING_GUIDE.md (M2 guide,
+//     authored IN this package rather than repo docs/)
 //
 // `particle.schema.json` is NOT copied — it ships in @particlr/runtime and is
 // resolved at runtime via createRequire (assets.ts). Paths are module-relative
@@ -15,6 +17,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(__dirname, "../../.."); // packages/mcp/scripts -> repo root
 const presetsSrc = resolve(repoRoot, "presets");
 const specSrc = resolve(repoRoot, "docs/FORMAT_SPEC.md");
+const guideSrc = resolve(__dirname, "../src/assets/AUTHORING_GUIDE.md");
 
 const assetsDir = resolve(__dirname, "../dist/assets");
 const presetsDest = resolve(assetsDir, "presets");
@@ -27,5 +30,6 @@ const prts = readdirSync(presetsSrc).filter((f) => f.endsWith(".prt"));
 for (const f of prts) copyFileSync(resolve(presetsSrc, f), resolve(presetsDest, f));
 
 copyFileSync(specSrc, resolve(assetsDir, "FORMAT_SPEC.md"));
+copyFileSync(guideSrc, resolve(assetsDir, "AUTHORING_GUIDE.md"));
 
-console.error(`copy-assets: ${prts.length} presets + FORMAT_SPEC.md -> dist/assets/`);
+console.error(`copy-assets: ${prts.length} presets + FORMAT_SPEC.md + AUTHORING_GUIDE.md -> dist/assets/`);

@@ -24,6 +24,9 @@ const testDir = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(testDir, "..", "..", ".."); // packages/mcp/test -> repo root
 const binPath = resolve(testDir, "..", "dist", "index.js");
 const explosionText = readFileSync(resolve(repoRoot, "presets", "explosion.prt"), "utf8");
+// A trail-bearing doc (perParticle ribbon) passed AS a doc string to the built bin —
+// exercises the M2 trail pass across the process boundary.
+const cometText = readFileSync(resolve(testDir, "fixtures", "comet.prt"), "utf8");
 
 async function connect(): Promise<Client> {
   const transport = new StdioClientTransport({ command: process.execPath, args: [binPath] });
@@ -86,24 +89,34 @@ describe("stdio e2e (built bin over the SDK client)", () => {
       const gpErr = await client.callTool({ name: "get_preset", arguments: { name: "nope" } });
       expect(gpErr.isError).toBe(true);
 
-      // get_reference — happy (format-spec + schema); invalid topic is rejected
+      // get_reference — happy (format-spec + schema + authoring-guide); invalid rejected
       const grSpec = await client.callTool({ name: "get_reference", arguments: { topic: "format-spec" } });
       expect((grSpec.structuredContent as { text: string }).text).toContain("FORMAT_SPEC");
       const grSchema = await client.callTool({ name: "get_reference", arguments: { topic: "schema" } });
       expect((grSchema.structuredContent as { text: string }).text).toContain("schemaVersion");
+      const grGuide = await client.callTool({ name: "get_reference", arguments: { topic: "authoring-guide" } });
+      const guideText = (grGuide.structuredContent as { text: string; format: string }).text;
+      expect(guideText).toContain("Authoring a `.prt`");
+      expect((grGuide.structuredContent as { format: string }).format).toBe("markdown");
       // An out-of-enum topic is rejected by the SDK's input validation as an
       // error result (not a thrown promise).
       const grErr = await client.callTool({ name: "get_reference", arguments: { topic: "bogus" } });
       expect(grErr.isError).toBe(true);
 
-      // resources — both
+      // resources — all three
       const { resources } = await client.listResources();
       const uris = resources.map((r) => r.uri).sort();
-      expect(uris).toEqual(["particlr://docs/format-spec", "particlr://schema/particle"]);
+      expect(uris).toEqual([
+        "particlr://docs/authoring-guide",
+        "particlr://docs/format-spec",
+        "particlr://schema/particle",
+      ]);
       const specRes = await client.readResource({ uri: "particlr://docs/format-spec" });
       expect((specRes.contents[0] as { text: string }).text).toContain("FORMAT_SPEC");
       const schemaRes = await client.readResource({ uri: "particlr://schema/particle" });
       expect((schemaRes.contents[0] as { text: string }).text).toContain("schemaVersion");
+      const guideRes = await client.readResource({ uri: "particlr://docs/authoring-guide" });
+      expect((guideRes.contents[0] as { text: string }).text).toContain("Authoring a `.prt`");
     } finally {
       await client.close();
     }
@@ -161,6 +174,37 @@ describe("stdio e2e (built bin over the SDK client)", () => {
     } finally {
       await client.close();
     }
+  });
+
+  it("render_effect rasterizes a trail-bearing preset (comet): decodable PNG + cross-process stable hash", async () => {
+    const args = { name: "render_effect", arguments: { doc: cometText, seed: 909, frames: 4, width: 96, height: 96 } };
+
+    const c1 = await connect();
+    let hash1: string;
+    let png1: string;
+    try {
+      const r1 = await c1.callTool(args);
+      expect(r1.isError).toBeFalsy();
+      hash1 = (r1.structuredContent as { renderHash: string }).renderHash;
+      png1 = (r1.content as ImageBlock[]).find((c) => c.type === "image")!.data;
+    } finally {
+      await c1.close();
+    }
+    // Decodes with our own PNG decoder (a real image came back).
+    const png = decodePng(new Uint8Array(Buffer.from(png1, "base64")));
+    expect(png.width).toBeGreaterThan(0);
+    expect(png.height).toBeGreaterThan(0);
+
+    const c2 = await connect();
+    let hash2: string;
+    try {
+      const r2 = await c2.callTool(args);
+      hash2 = (r2.structuredContent as { renderHash: string }).renderHash;
+    } finally {
+      await c2.close();
+    }
+    expect(hash1).toMatch(/^[0-9a-f]{8}$/);
+    expect(hash2).toBe(hash1); // the trail pass is deterministic across processes
   });
 
   it("render_effect renderHash AND PNG bytes are identical across two fresh processes", async () => {

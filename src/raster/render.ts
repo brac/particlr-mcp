@@ -2,24 +2,29 @@
 // same inputs ⇒ same bytes. Steps a real Effect at fixed dt = 1/60 from t=0;
 // requested times snap to step boundaries (fact 8) so every rendered frame sits
 // on the same deterministic trajectory as simulate_effect. Per snapped time, for
-// each enabled layer in document order: computeRenderState → per live particle,
-// transform + rasterize the textured quad into a premultiplied framebuffer with
-// the layer's blend mode. Trails and dissolve are NOT rasterized in M1 (fact 9):
-// a trail/dissolve-bearing doc still renders its sprites; the modules are simply
-// skipped here (trails are M2, dissolve unscheduled).
+// each enabled layer in document order: computeRenderState → (M2) the layer's
+// TRAIL pass, then per live particle, transform + rasterize the textured quad
+// into a premultiplied framebuffer with the layer's blend mode. The trail draws
+// UNDER the layer's sprites, sharing its texture and blend (fact 2), exactly like
+// the pixi adapter's child order. DISSOLVE is still NOT rasterized (unscheduled):
+// a dissolve-bearing doc renders its sprites unmodified.
 import {
   Effect,
   computeRenderState,
   makeRenderBuffers,
+  makeTrailGeometry,
   serializeParticle,
   type LayerRenderBuffers,
   type ParticleDoc,
   type Flipbook,
+  type TrailGeometry,
+  type TrailMode,
 } from "@particlr/runtime";
 import { Framebuffer, parseBackground, type Background } from "./framebuffer.js";
 import { blendFn, type BlendFn } from "./blend.js";
 import { prepareTexture, cellRect, invFrameWidth, type PreparedTexture } from "./texture.js";
 import { drawSprite, type Viewport } from "./sprite.js";
+import { drawTrailPass } from "./trail.js";
 import { fnv1aString } from "./fnv.js";
 import { RenderError } from "./errors.js";
 
@@ -81,6 +86,10 @@ interface LayerCtx {
   inv: number;
   blend: BlendFn;
   buffers: LayerRenderBuffers;
+  /** Trail ribbon geometry, allocated once at capacity (fact 1); null when the
+   * layer has no trail module. Refilled by the trail pass each frame. */
+  trailGeom: TrailGeometry | null;
+  trailMode: TrailMode | null;
 }
 
 function buildLayerCtxs(doc: ParticleDoc, warnings: string[]): LayerCtx[] {
@@ -88,12 +97,25 @@ function buildLayerCtxs(doc: ParticleDoc, warnings: string[]): LayerCtx[] {
     const resolved = prepareTexture(layer.texture.ref, doc); // throws RenderError on unsupported embedded
     if (resolved.warning) warnings.push(resolved.warning);
     const fb = layer.texture.frames;
+    const max = Math.max(1, layer.emission.maxParticles);
+    // Trail geometry sizing mirrors the pixi adapter (renderer.ts ~L269):
+    //   connect     -> ONE ribbon of up to `max` points: makeTrailGeometry(1, max)
+    //   perParticle -> `max` ribbons of `maxPoints`:      makeTrailGeometry(max, maxPoints)
+    const trail = layer.trail;
+    let trailGeom: TrailGeometry | null = null;
+    let trailMode: TrailMode | null = null;
+    if (trail !== null) {
+      trailGeom = trail.mode === "connect" ? makeTrailGeometry(1, max) : makeTrailGeometry(max, trail.maxPoints);
+      trailMode = trail.mode;
+    }
     return {
       tex: resolved.tex,
       fb,
       inv: invFrameWidth(resolved.tex, fb),
       blend: blendFn(layer.blend),
-      buffers: makeRenderBuffers(Math.max(1, layer.emission.maxParticles)),
+      buffers: makeRenderBuffers(max),
+      trailGeom,
+      trailMode,
     };
   });
 }
@@ -284,6 +306,26 @@ function renderOneFrame(fx: Effect, ctxs: LayerCtx[], vp: Viewport, W: number, H
     const count = ls.count;
     if (count === 0) return;
     computeRenderState(ls, ctx.buffers);
+    // TRAIL pass (M2): drawn BEFORE the sprites so it composites UNDER them, in
+    // the layer's own texture + blend (fact 2). computeRenderState above filled
+    // ctx.buffers, which the ribbon's null-color path reads for particle RGBA.
+    if (ctx.trailGeom !== null) {
+      const world = ls.layer.space === "world";
+      drawTrailPass(
+        fb.data,
+        W,
+        H,
+        ctx.tex,
+        ctx.blend,
+        ctx.trailGeom,
+        ctx.trailMode!,
+        ls,
+        ctx.buffers,
+        vp,
+        world ? 0 : fx.emitterX,
+        world ? 0 : fx.emitterY,
+      );
+    }
     for (let j = 0; j < count; j++) {
       const q = quadFor(ctx, ls, j, fx.emitterX, fx.emitterY);
       drawSprite(fb.data, W, H, ctx.tex, { cx: q.cx, cy: q.cy, cw: q.cw, ch: q.ch }, vp, {

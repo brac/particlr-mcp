@@ -45,8 +45,10 @@ export interface SpriteParams {
 
 /** Bilinear sample of the premultiplied texture at sheet-pixel (sx, sy), taps
  * clamped to the cell rect (clamp-to-edge within the frame). Writes the 4
- * premultiplied channels into `out`. */
-function sampleBilinearPM(tex: PreparedTexture, cell: CellRect, sx: number, sy: number, out: Float32Array): void {
+ * premultiplied channels into `out`. Exported so the trail pass (triangle.ts)
+ * samples with byte-identical math (M2 parity — the trail shares the layer's
+ * texture, so its taps must match the sprite path exactly). */
+export function sampleBilinearPM(tex: PreparedTexture, cell: CellRect, sx: number, sy: number, out: Float32Array): void {
   const minX = cell.cx;
   const maxX = cell.cx + cell.cw - 1;
   const minY = cell.cy;

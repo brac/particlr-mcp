@@ -99,8 +99,8 @@ export function createServer(): McpServer {
       description:
         "CPU-rasterize a .prt effect to PNG image(s): by default one contact-sheet PNG of 16 frames evenly spaced over " +
         "[0, completion||duration], auto-framed. All builtin + embedded-PNG textures, all five blend modes, flipbook, " +
-        "stretch/velocity-align/flip, and layer draw order are rendered; TRAILS and DISSOLVE are NOT rasterized in M1 " +
-        "(a trail/dissolve doc still renders its sprites). Deterministic: frames snap to the same 1/60 trajectory as " +
+        "stretch/velocity-align/flip, per-particle + connect-ribbon TRAILS, and layer draw order are rendered; DISSOLVE " +
+        "is NOT rasterized (a dissolve doc still renders its sprites). Deterministic: frames snap to the same 1/60 trajectory as " +
         "simulate_effect. Returns image block(s) + a renderHash, the snapped times, the viewport, and the grid. " +
         "An invalid doc returns validate-shaped errors.",
       inputSchema: renderInputShape,

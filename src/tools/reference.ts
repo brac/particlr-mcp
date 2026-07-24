@@ -3,15 +3,17 @@
 // same bytes ship as a tool too. The topic enum grows "authoring-guide" in M2.
 import { z } from "zod";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import { readFormatSpec, readParticleSchema } from "../assets.js";
-import { structuredResult } from "./validate.js";
+import { readFormatSpec, readParticleSchema, readAuthoringGuide } from "../assets.js";
 
-const TOPICS = ["format-spec", "schema"] as const;
+const TOPICS = ["format-spec", "schema", "authoring-guide"] as const;
 
 export const getReferenceInputShape = {
   topic: z
     .enum(TOPICS)
-    .describe('"format-spec" = the .prt format spec (markdown); "schema" = the JSON Schema for a .prt document.'),
+    .describe(
+      '"format-spec" = the .prt format spec (markdown); "schema" = the JSON Schema for a .prt document; ' +
+        '"authoring-guide" = how to author a .prt that LOOKS good (units, blend/layer/curve/trail recipes, common mistakes).',
+    ),
 } as const;
 
 export const getReferenceOutputShape = {
@@ -21,8 +23,9 @@ export const getReferenceOutputShape = {
 } as const;
 
 export function handleGetReference({ topic }: { topic: (typeof TOPICS)[number] }): CallToolResult {
-  const text = topic === "format-spec" ? readFormatSpec() : readParticleSchema();
-  const format = topic === "format-spec" ? "markdown" : "json";
+  const text =
+    topic === "format-spec" ? readFormatSpec() : topic === "authoring-guide" ? readAuthoringGuide() : readParticleSchema();
+  const format = topic === "schema" ? "json" : "markdown";
   // Return the doc text as the primary content block (agents read this directly)
   // plus structuredContent for programmatic access.
   return {

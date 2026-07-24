@@ -34,6 +34,12 @@ export const FORMAT_SPEC_PATH = inDist
   ? resolve(moduleDir, "assets", "FORMAT_SPEC.md")
   : resolve(repoRoot, "docs", "FORMAT_SPEC.md");
 
+// AUTHORING_GUIDE.md is authored IN this package (src/assets/) — unlike
+// FORMAT_SPEC.md which lives in repo docs/. It sits at `<moduleDir>/assets/` in
+// BOTH modes: src/assets/ when run unbuilt (vitest) and dist/assets/ once
+// copy-assets.mjs mirrors it — so one path covers both.
+export const AUTHORING_GUIDE_PATH = resolve(moduleDir, "assets", "AUTHORING_GUIDE.md");
+
 /** List preset filename stems (sorted), e.g. "explosion". Throws if the assets
  * directory is absent — the negative-proof surface for the dist case. */
 export function listPresetNames(): string[] {
@@ -52,6 +58,12 @@ export function readPresetText(name: string): string {
 /** Read FORMAT_SPEC.md. Throws if the assets dir is absent (dist negative proof). */
 export function readFormatSpec(): string {
   return readFileSync(FORMAT_SPEC_PATH, "utf8");
+}
+
+/** Read AUTHORING_GUIDE.md (this package's own reference doc). Throws if the
+ * assets dir is absent (the same dist negative-proof surface as the presets). */
+export function readAuthoringGuide(): string {
+  return readFileSync(AUTHORING_GUIDE_PATH, "utf8");
 }
 
 // Resolve particle.schema.json through the runtime package's exports map. Node's

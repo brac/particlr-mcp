@@ -16,5 +16,10 @@
   "preset-explosion-t0.2": "c496637a",
   "preset-explosion-t0.6": "ef749827",
   "preset-fire-t0.2": "43186857",
-  "preset-fire-t0.6": "d105f0b7"
+  "preset-fire-t0.6": "d105f0b7",
+  "trail-comet-t0.5": "5ae50b52",
+  "trail-comet-t1": "87faac2e",
+  "trail-plasma-arc-t0.5": "abe8d9e7",
+  "trail-plasma-arc-t1": "d009e2e4",
+  "trail-aligned-edge": "aa122f4f"
 }

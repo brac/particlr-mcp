@@ -2,8 +2,8 @@
 // sheet (MCP_M1_PLAN fact 7). Validates first (an invalid doc returns the exact
 // validate-shaped isError); on success returns image content block(s) plus
 // structuredContent carrying the render-input hash, the step-snapped times, the
-// viewport used, and the grid layout. Trails and dissolve are not rasterized in
-// M1 (fact 9) — a trail/dissolve-bearing doc still renders its sprites.
+// viewport used, and the grid layout. Trails ARE rasterized (M2); dissolve is not
+// — a dissolve-bearing doc still renders its sprites.
 import { z } from "zod";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { parseDocOrError } from "./validate.js";
