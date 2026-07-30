@@ -1,22 +1,43 @@
 {
   "name": "@particlr/mcp",
-  "version": "0.0.0",
-  "private": true,
-  "description": "MCP server for headless, deterministic .prt effect authoring by agents (validate / simulate / reference).",
+  "version": "0.1.0",
+  "mcpName": "io.github.brac/particlr-mcp",
+  "description": "MCP server giving agents a deterministic feedback loop for authoring particlr .prt particle effects: validate, simulate, render to PNG, patch — headless, in Node.",
+  "license": "MIT",
   "type": "module",
+  "homepage": "https://particlr.com",
+  "keywords": [
+    "mcp",
+    "mcp-server",
+    "model-context-protocol",
+    "particles",
+    "particle-system",
+    "particle-effects",
+    "vfx",
+    "pixijs",
+    "game-development",
+    "gamedev",
+    "agents"
+  ],
   "bin": {
     "particlr-mcp": "dist/index.js"
   },
   "files": [
     "dist"
   ],
+  "engines": {
+    "node": ">=20"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "build": "tsc -p tsconfig.build.json && node scripts/copy-assets.mjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.29.0",
-    "@particlr/runtime": "*",
+    "@particlr/runtime": "^0.5.2",
     "zod": "^3.25"
   }
 }

@@ -1,3 +1,4 @@
+#!/usr/bin/env node
 // particlr-mcp bin entry: create the server, connect it over stdio.
 //
 // stdout is the MCP protocol channel — NOTHING may write to it except the

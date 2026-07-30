@@ -39,8 +39,11 @@ const SESSION_WRITE = {
   openWorldHint: false,
 } as const;
 
+// Pinned to package.json version by test/version.test.ts — bump both together.
+export const MCP_VERSION = "0.1.0";
+
 export function createServer(): McpServer {
-  const server = new McpServer({ name: "particlr-mcp", version: "0.0.0" });
+  const server = new McpServer({ name: "particlr-mcp", version: MCP_VERSION });
 
   server.registerTool(
     "validate_effect",
