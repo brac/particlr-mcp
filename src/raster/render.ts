@@ -37,8 +37,26 @@ export const DEFAULT_FRAMES = 16;
 export const MAX_FRAMES = 64;
 export const SHEET_MAX_EDGE = 1536;
 const MARGIN = 0.12; // 12% each side (fact 7)
-const MAX_DURATION = 60; // completion-probe ceiling, seconds
+export const MAX_DURATION = 60; // completion-probe ceiling AND explicit-time ceiling, seconds
 const FALLBACK_VIEW = 100; // world-unit box when nothing ever spawns
+/** fps ceiling (R-4). 240 covers every high-refresh capture rate; anything above
+ * it can only ever blow the MAX_FRAMES cap anyway. */
+export const MAX_FPS = 240;
+/** Ceiling on the frames/fps time RANGE (R-5). `end` comes from the doc
+ * (completion probe or `duration`, which the validator only floors at 0.05s), so
+ * a doc claiming duration 1e9 would step ~6e10 times. 10 minutes is far past any
+ * effect worth contact-sheeting; explicit `times` stay the escape hatch. */
+const MAX_RANGE_SECONDS = 600;
+/** Total emitted pixels across every returned frame (R-8). 16 Mpx = 16 frames at
+ * the 1024px edge cap, or the full 64-frame set at 512², i.e. ≤64 MB of RGBA
+ * before PNG+base64 — ~7× the largest possible contact sheet (1536² = 2.4 Mpx),
+ * and well under the audit's 64×1024² = 67 Mpx / ~536 MB separate-layout case. */
+export const MAX_OUTPUT_PIXELS = 16 * 1024 * 1024;
+/** Pixels in ONE supersampled framebuffer (Float32 ×4 ⇒ 16 B/px). Exactly the
+ * documented worst case (1024² at 4×, ~268 MB) so no request valid today is
+ * rejected; it exists so a MAX_EDGE or supersample change can't silently
+ * multiply the transient peak. */
+export const MAX_FRAME_PIXELS = 16 * 1024 * 1024;
 
 export interface RenderOptions {
   seed?: number;
@@ -149,21 +167,50 @@ function probeCompletion(doc: ParticleDoc, seed: number): number | null {
   return done;
 }
 
-/** Resolve the requested times, snap each to a 1/60 step index (fact 8). */
+const tooManyFrames = (n: number): RenderError =>
+  new RenderError(`requested ${n} frames exceeds the cap of ${MAX_FRAMES}; reduce times/fps/frames`);
+
+/** Resolve the requested times, snap each to a 1/60 step index (fact 8).
+ * Every path checks its COUNT before materializing the array (R-4) and its
+ * per-element magnitude before anything steps an Effect (R-5) — the zod schema
+ * bounds the same values, this is the belt for library callers. */
 function resolveTimes(opts: RenderOptions, end: number): { times: number[]; indices: number[] } {
   let requested: number[];
   if (opts.times !== undefined && opts.times.length > 0) {
+    if (opts.times.length > MAX_FRAMES) throw tooManyFrames(opts.times.length);
+    for (const t of opts.times) {
+      if (!Number.isFinite(t) || t < 0 || t > MAX_DURATION) {
+        throw new RenderError(
+          `render time ${t}s is outside the supported range [0, ${MAX_DURATION}]s; each entry in \`times\` is stepped at 1/60s from t=0`,
+        );
+      }
+    }
     requested = opts.times;
-  } else if (opts.fps !== undefined && opts.fps > 0) {
-    requested = [];
-    for (let t = 0; t <= end + 1e-9; t += 1 / opts.fps) requested.push(t);
-    if (requested.length === 0) requested = [0];
   } else {
-    const n = Math.max(1, Math.floor(opts.frames ?? DEFAULT_FRAMES));
-    requested = n === 1 ? [0] : Array.from({ length: n }, (_, i) => (end * i) / (n - 1));
+    if (!Number.isFinite(end) || end > MAX_RANGE_SECONDS) {
+      throw new RenderError(
+        `the frames/fps range is ${end}s, past the ${MAX_RANGE_SECONDS}s ceiling (the doc's duration/completion time); ` +
+          `shorten the doc's duration or pass explicit \`times\``,
+      );
+    }
+    if (opts.fps !== undefined && opts.fps > 0) {
+      // Count FIRST: the loop below would otherwise materialize gigabytes for an
+      // absurd fps before the MAX_FRAMES check could fire (R-4). The +1 slack
+      // leaves the exact count to the loop, whose float accumulation decides
+      // whether the last boundary lands inside the range.
+      const expected = Math.floor((end + 1e-9) * opts.fps) + 1;
+      if (expected > MAX_FRAMES + 1) throw tooManyFrames(expected);
+      requested = [];
+      for (let t = 0; t <= end + 1e-9; t += 1 / opts.fps) requested.push(t);
+      if (requested.length === 0) requested = [0];
+    } else {
+      const n = Math.max(1, Math.floor(opts.frames ?? DEFAULT_FRAMES));
+      if (n > MAX_FRAMES) throw tooManyFrames(n);
+      requested = n === 1 ? [0] : Array.from({ length: n }, (_, i) => (end * i) / (n - 1));
+    }
   }
   if (requested.length > MAX_FRAMES) {
-    throw new RenderError(`requested ${requested.length} frames exceeds the cap of ${MAX_FRAMES}; reduce times/fps/frames`);
+    throw tooManyFrames(requested.length);
   }
   const indices = requested.map((t) => Math.max(0, Math.round(t / DT)));
   const times = indices.map((i) => Number((i * DT).toFixed(6)));
@@ -463,6 +510,27 @@ export function renderEffect(doc: ParticleDoc, opts: RenderOptions = {}): Render
     frameH = Math.min(reqH, Math.floor(SHEET_MAX_EDGE / rows));
     frameW = Math.max(1, frameW);
     frameH = Math.max(1, frameH);
+  }
+
+  // Output budget (R-8): layout "separate" skips the sheet shrink above, so N
+  // full-size frames are all held in memory and base64'd into ONE JSON-RPC
+  // result — every value inside its own documented cap can still add up to
+  // hundreds of MB. Reject BEFORE rendering, naming the combination.
+  // (Streaming or shrinking separate frames like sheet mode is the deeper fix
+  // and is out of scope here.)
+  const outputPixels = N * frameW * frameH;
+  if (outputPixels > MAX_OUTPUT_PIXELS) {
+    throw new RenderError(
+      `${N} frames at ${frameW}x${frameH}px is ${outputPixels} output pixels, over the ${MAX_OUTPUT_PIXELS}-pixel budget ` +
+        `for one render; reduce frames, width/height, or use layout "sheet" (which shrinks frames to fit)`,
+    );
+  }
+  const framePixels = frameW * ss * frameH * ss;
+  if (framePixels > MAX_FRAME_PIXELS) {
+    throw new RenderError(
+      `a ${frameW}x${frameH}px frame at ${ss}x supersample rasterizes ${framePixels} pixels, over the ` +
+        `${MAX_FRAME_PIXELS}-pixel per-frame budget; reduce width/height or supersample`,
+    );
   }
 
   const { vp, rect } = computeViewport(opts, doc, seed, ctxs, indices, frameW, frameH);

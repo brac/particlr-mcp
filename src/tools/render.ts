@@ -8,7 +8,15 @@ import { z } from "zod";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { parseDocOrError } from "./validate.js";
 import { resolveDocArg } from "./handles.js";
-import { renderEffect, DEFAULT_SIZE, MAX_EDGE, DEFAULT_FRAMES, MAX_FRAMES } from "../raster/render.js";
+import {
+  renderEffect,
+  DEFAULT_SIZE,
+  MAX_EDGE,
+  DEFAULT_FRAMES,
+  MAX_FRAMES,
+  MAX_FPS,
+  MAX_DURATION,
+} from "../raster/render.js";
 import { encodePng } from "../png/encode.js";
 import { RenderError } from "../raster/errors.js";
 
@@ -20,16 +28,25 @@ export const renderInputShape = {
     .describe("A handle from open_effect — use instead of doc to avoid resending the document."),
   seed: z.number().int().optional().describe("Override the doc's authored seed. Default: the doc's seed."),
   times: z
-    .array(z.number().nonnegative())
+    .array(z.number().nonnegative().max(MAX_DURATION))
+    .max(MAX_FRAMES)
     .optional()
-    .describe(`Explicit render times in seconds (snapped to 1/60 boundaries). Max ${MAX_FRAMES}. Overrides frames/fps.`),
+    .describe(
+      `Explicit render times in seconds (snapped to 1/60 boundaries). Max ${MAX_FRAMES} entries, each <= ${MAX_DURATION}s. Overrides frames/fps.`,
+    ),
   frames: z
     .number()
     .int()
     .positive()
+    .max(MAX_FRAMES)
     .optional()
     .describe(`Number of evenly-spaced frames over [0, completion||duration]. Default ${DEFAULT_FRAMES}; max ${MAX_FRAMES}.`),
-  fps: z.number().positive().optional().describe("Frames at 0, 1/fps, 2/fps … up to the range end. Overrides `frames`."),
+  fps: z
+    .number()
+    .positive()
+    .max(MAX_FPS)
+    .optional()
+    .describe(`Frames at 0, 1/fps, 2/fps … up to the range end (max ${MAX_FPS}). Overrides \`frames\`.`),
   overrunSeconds: z
     .number()
     .positive()

@@ -15,6 +15,16 @@ const MAX_DURATION = 60;
 const DEFAULT_DT = 1 / 60;
 const DEFAULT_SAMPLE_INTERVAL = 0.1;
 const EPS = 1e-9;
+/** dt/sampleInterval floor (R-6): without it `dt: 1e-9` is ~3e9 synchronous
+ * steps and a denormal `sampleInterval` pushes sample objects until OOM, both on
+ * the single thread that serves every session. 1 ms is 16× finer than the
+ * default 1/60s step — past the point the sim's own MAX_DT clamp is meaningful. */
+const MIN_DT = 1 / 1000;
+const MIN_SAMPLE_INTERVAL = 1 / 1000;
+/** Emitted samples per layer (R-6). 4096 covers a full 60s run sampled every
+ * frame at 60Hz (3601 samples); beyond it the interval widens (with a warning)
+ * so the series still spans the run instead of the response growing unbounded. */
+const MAX_SAMPLES = 4096;
 
 export const simulateInputShape = {
   doc: z.string().optional().describe("The .prt document as a JSON string."),
@@ -31,13 +41,17 @@ export const simulateInputShape = {
   dt: z
     .number()
     .positive()
+    .min(MIN_DT)
     .optional()
-    .describe(`Fixed timestep. Default 1/60; clamped to (0, ${MAX_DT}] (the runtime MAX_DT).`),
+    .describe(`Fixed timestep. Default 1/60; clamped to [${MIN_DT}, ${MAX_DT}] (the runtime MAX_DT).`),
   sampleInterval: z
     .number()
     .positive()
+    .min(MIN_SAMPLE_INTERVAL)
     .optional()
-    .describe(`Seconds between count samples. Default ${DEFAULT_SAMPLE_INTERVAL}.`),
+    .describe(
+      `Seconds between count samples. Default ${DEFAULT_SAMPLE_INTERVAL}; floor ${MIN_SAMPLE_INTERVAL}, widened if it would emit more than ${MAX_SAMPLES} samples.`,
+    ),
 } as const;
 
 const sample = z.object({ t: z.number(), count: z.number().int() });
@@ -65,7 +79,10 @@ export const simulateOutputShape = {
   warnings: z.array(z.string()),
 } as const;
 
-const clampDt = (dt: number): number => (dt > MAX_DT ? MAX_DT : dt);
+// R-6: clamp BOTH ends. A non-finite or sub-millisecond dt would otherwise mean
+// up to ~3e9 synchronous steps on the thread that serves every open session.
+const clampDt = (dt: number): number =>
+  !Number.isFinite(dt) || dt < MIN_DT ? MIN_DT : dt > MAX_DT ? MAX_DT : dt;
 
 export function handleSimulate(args: {
   doc?: string;
@@ -81,10 +98,25 @@ export function handleSimulate(args: {
   if (!parsed.ok) return parsed.result; // invalid doc -> validate-shaped error
   const doc = parsed.doc;
 
+  const warnings: string[] = [];
   const seed = (args.seed ?? doc.seed) >>> 0;
   const duration = Math.min(args.duration ?? DEFAULT_DURATION, MAX_DURATION);
   const dt = clampDt(args.dt ?? DEFAULT_DT);
-  const sampleInterval = args.sampleInterval ?? DEFAULT_SAMPLE_INTERVAL;
+  // R-6: floor the sample interval, then widen it if the run would emit more
+  // than MAX_SAMPLES per layer — the series keeps spanning the whole run instead
+  // of the response growing without bound. `echo` reports the dt actually used.
+  const requestedInterval = args.sampleInterval ?? DEFAULT_SAMPLE_INTERVAL;
+  let sampleInterval = Number.isFinite(requestedInterval)
+    ? Math.max(requestedInterval, MIN_SAMPLE_INTERVAL)
+    : DEFAULT_SAMPLE_INTERVAL;
+  const widestNeeded = duration / MAX_SAMPLES;
+  if (sampleInterval < widestNeeded) {
+    warnings.push(
+      `sampleInterval ${sampleInterval}s over ${duration}s would emit more than ${MAX_SAMPLES} samples per layer; ` +
+        `widened to ${widestNeeded}s. Shorten duration or raise sampleInterval for finer control.`,
+    );
+    sampleInterval = widestNeeded;
+  }
   const steps = Math.max(1, Math.round(duration / dt));
 
   const fx = new Effect(doc, { seed });
@@ -144,7 +176,6 @@ export function handleSimulate(args: {
     recordSamples(elapsed, nextSample);
   }
 
-  const warnings: string[] = [];
   const layers = fx.layers.map((ls, i) => {
     const cap = capacity[i]!;
     const peak = peakLive[i]!;

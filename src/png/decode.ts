@@ -15,6 +15,19 @@ export interface DecodedPng {
 
 const SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
+/** Per-edge cap on a decoded texture (R-7). 4096 is the max texture size every
+ * WebGL2/WebGPU baseline guarantees, so no texture this renderer could pair with
+ * the GPU adapters is excluded — while IHDR can otherwise claim 2^31-1. */
+export const MAX_PNG_EDGE = 4096;
+/** Total pixels, i.e. the square of the edge cap (~67 MB of RGBA, ~268 MB once
+ * premultiplied to Float32). Checked separately so a future edge bump can't
+ * silently authorize a gigapixel decode. */
+export const MAX_PNG_PIXELS = MAX_PNG_EDGE * MAX_PNG_EDGE;
+/** Slack over the exact filtered-scanline size when inflating: a conforming
+ * stream produces exactly `expected` bytes; anything materially larger is a
+ * bomb, not a texture. */
+const INFLATE_SLACK = 4096;
+
 function readU32(b: Uint8Array, o: number): number {
   return ((b[o]! << 24) | (b[o + 1]! << 16) | (b[o + 2]! << 8) | b[o + 3]!) >>> 0;
 }
@@ -89,6 +102,19 @@ export function decodePng(bytes: Uint8Array): DecodedPng {
   }
   const channels = colorType === 6 ? 4 : 3;
 
+  // R-7: IHDR is attacker-controlled — bound it BEFORE inflating or allocating.
+  // A ~1 MB IDAT declaring 20000×20000 otherwise inflates to gigabytes and
+  // OOM-kills the server (taking every in-memory session handle with it).
+  if (width < 1 || height < 1) {
+    throw new Error(`PNG declares ${width}x${height}px; width and height must be >= 1`);
+  }
+  if (width > MAX_PNG_EDGE || height > MAX_PNG_EDGE) {
+    throw new Error(`PNG is ${width}x${height}px; embedded textures are capped at ${MAX_PNG_EDGE}px per edge`);
+  }
+  if (width * height > MAX_PNG_PIXELS) {
+    throw new Error(`PNG is ${width}x${height} = ${width * height}px; embedded textures are capped at ${MAX_PNG_PIXELS}px`);
+  }
+
   // Concatenate IDAT payloads and inflate.
   let total = 0;
   for (const p of idatParts) total += p.length;
@@ -100,10 +126,19 @@ export function decodePng(bytes: Uint8Array): DecodedPng {
       z += p.length;
     }
   }
-  const raw = new Uint8Array(inflateSync(zdata));
-
   const stride = width * channels;
   const expected = height * (stride + 1);
+  // Bound the inflate itself too (R-7): the dimension caps above bound `expected`,
+  // and zlib aborts past maxOutputLength instead of growing the heap.
+  let raw: Uint8Array;
+  try {
+    raw = new Uint8Array(inflateSync(zdata, { maxOutputLength: expected + INFLATE_SLACK }));
+  } catch (e) {
+    throw new Error(
+      `PNG IDAT did not inflate within the ${expected} bytes its ${width}x${height} header declares ` +
+        `(corrupt, or a decompression bomb): ${e instanceof Error ? e.message : String(e)}`,
+    );
+  }
   if (raw.length < expected) throw new Error("PNG data underflow after inflate (corrupt)");
 
   // Un-filter into a tight per-channel buffer, then expand to RGBA8.

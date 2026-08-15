@@ -24,6 +24,12 @@ import { RenderError } from "./errors.js";
 // not IMAGE_DATA_URL_RE.
 const IMAGE_DATA_URL_RE = /^data:image\/([a-z0-9.+-]+);base64,/i;
 
+/** Cap on the raw base64 payload of an embedded texture (R-7), checked BEFORE
+ * decoding so a hostile doc can't spend the heap on the base64 → bytes step.
+ * 8 Mchars ≈ 6 MB of PNG — two orders of magnitude past the largest bundled
+ * preset (blast-anim, 29 KB total) and ample for a 4096² sheet. */
+const MAX_TEXTURE_BASE64 = 8 * 1024 * 1024;
+
 export interface PreparedTexture {
   width: number;
   height: number;
@@ -90,7 +96,14 @@ export function prepareTexture(ref: string, doc: ParticleDoc): ResolvedTexture {
         `embedded ${subtype} textures aren't supported by the CPU renderer; use a builtin or PNG`,
       );
     }
-    const bytes = decodeBase64(dataUrl.slice(m[0].length));
+    const payload = dataUrl.slice(m[0].length);
+    if (payload.length > MAX_TEXTURE_BASE64) {
+      throw new RenderError(
+        `Texture "${ref}" carries ${payload.length} base64 chars; embedded textures are capped at ${MAX_TEXTURE_BASE64} ` +
+          `(~${Math.round(MAX_TEXTURE_BASE64 / (1024 * 1024) * 0.75)}MB of PNG). Downscale the image.`,
+      );
+    }
+    const bytes = decodeBase64(payload);
     if (bytes === null) throw new RenderError(`Texture "${ref}" has malformed base64 data.`);
     let decoded;
     try {
