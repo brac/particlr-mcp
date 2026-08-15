@@ -4,10 +4,16 @@
 // cross-process determinism (kill the server, spawn a fresh one, identical
 // statehash). The built bin resolves @particlr/runtime to its dist across the
 // process boundary — vitest's source alias does NOT cross it — so both packages
-// must be built first (beforeAll does that).
+// must be built first. Producing that build is NOT this test's job (H-3): a test
+// that shells out to `npm run build` is non-hermetic (copy-assets.mjs rm -rf's
+// dist/assets first, so an interrupted run leaves the bin without its preset
+// corpus) and silently becomes the repo's real build step. `beforeAll` now only
+// ASSERTS the artifacts, naming the command to run when they are missing.
+// Corollary: the bin under test is whatever `npm run build` last produced, so
+// rebuild after editing packages/mcp/src — CI always builds fresh in its own
+// step immediately before `npm test`.
 import { describe, it, expect, beforeAll } from "vitest";
-import { execSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -23,6 +29,7 @@ interface ImageBlock {
 const testDir = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(testDir, "..", "..", ".."); // packages/mcp/test -> repo root
 const binPath = resolve(testDir, "..", "dist", "index.js");
+const builtPresetsDir = resolve(testDir, "..", "dist", "assets", "presets");
 const explosionText = readFileSync(resolve(repoRoot, "presets", "explosion.prt"), "utf8");
 // A trail-bearing doc (perParticle ribbon) passed AS a doc string to the built bin —
 // exercises the M2 trail pass across the process boundary.
@@ -41,15 +48,31 @@ async function connect(): Promise<Client> {
   return client;
 }
 
+// The build is a PRECONDITION, not a fixture. Each check names `npm run build`
+// so a clean checkout fails here with an instruction instead of a mystery
+// ECONNRESET from a bin that does not exist. The asset check is not redundant
+// with the bin check: copy-assets.mjs deletes dist/assets before repopulating
+// it, so a build interrupted mid-copy leaves index.js present and the corpus
+// short — the exact state that used to produce baffling get_preset failures.
 beforeAll(() => {
-  // Build @particlr/runtime only if its dist is missing (tsc is fast, but the
-  // runtime build is heavier); always rebuild the mcp bin so the e2e runs the
-  // current source.
-  if (!existsSync(resolve(repoRoot, "packages", "runtime", "dist", "index.js"))) {
-    execSync("npm run build -w @particlr/runtime", { cwd: repoRoot, stdio: "inherit" });
-  }
-  execSync("npm run build -w @particlr/mcp", { cwd: repoRoot, stdio: "inherit" });
-}, 180_000);
+  const buildHint = "Run `npm run build` at the repo root first (CI does this in its own step).";
+  expect(
+    existsSync(resolve(repoRoot, "packages", "runtime", "dist", "index.js")),
+    `@particlr/runtime is not built (packages/runtime/dist/index.js missing). ${buildHint}`,
+  ).toBe(true);
+  expect(
+    existsSync(binPath),
+    `@particlr/mcp bin is not built (${binPath} missing). ${buildHint}`,
+  ).toBe(true);
+  const sourcePresets = readdirSync(resolve(repoRoot, "presets")).filter((f) => f.endsWith(".prt"));
+  const builtPresets = existsSync(builtPresetsDir)
+    ? readdirSync(builtPresetsDir).filter((f) => f.endsWith(".prt"))
+    : [];
+  expect(
+    builtPresets.length,
+    `The built bin's preset corpus is stale or incomplete (${builtPresets.length} in dist/assets/presets, ${sourcePresets.length} in presets/). ${buildHint}`,
+  ).toBe(sourcePresets.length);
+});
 
 describe("stdio e2e (built bin over the SDK client)", () => {
   it("lists exactly the nine tools (six feedback + open/patch/get_effect)", async () => {
