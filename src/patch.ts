@@ -8,7 +8,8 @@
 //
 // JSON Pointer (RFC 6901) semantics: "" is the whole document, "/a/0/b" walks
 // keys/indices, "-" appends to an array (add only), and "~1"/"~0" unescape to
-// "/"/"~". Leading zeros in an array index are rejected (RFC 6901).
+// "/"/"~". Leading zeros in an array index are rejected (RFC 6901), and the
+// prototype-bearing tokens "__proto__"/"prototype"/"constructor" are refused.
 
 /** A patch failure that names the offending op by its index in the ops array. */
 export class PatchError extends Error {
@@ -28,13 +29,28 @@ function unescapeToken(t: string): string {
   return t.replace(/~1/g, "/").replace(/~0/g, "~");
 }
 
+/** Reference tokens that would let a pointer walk or write onto the prototype
+ * chain (prototype pollution). Ops come from agent-supplied, prompt-injectable
+ * input, so these are denied outright — no legitimate .prt key uses them, and
+ * array indices are always digits. */
+const RESERVED_TOKENS = new Set(["__proto__", "prototype", "constructor"]);
+
 /** Split a JSON Pointer into its (unescaped) reference tokens. "" -> []. */
 function parsePointer(path: string, opIndex: number): string[] {
   if (path === "") return [];
   if (path[0] !== "/") {
     throw new PatchError(opIndex, `path must be "" or start with "/" (got ${JSON.stringify(path)})`);
   }
-  return path.slice(1).split("/").map(unescapeToken);
+  return path
+    .slice(1)
+    .split("/")
+    .map((raw) => {
+      const token = unescapeToken(raw);
+      if (RESERVED_TOKENS.has(token)) {
+        throw new PatchError(opIndex, `refusing to walk reserved property name ${JSON.stringify(token)} in "${path}"`);
+      }
+      return token;
+    });
 }
 
 /** Parse an array reference token into an index. Rejects leading zeros and, unless
@@ -73,7 +89,7 @@ function applyOne(root: unknown, op: PatchOp, i: number): unknown {
       if (idx >= parent.length) throw new PatchError(i, `array index ${idx} out of range at segment ${k} of "${op.path}"`);
       parent = parent[idx];
     } else if (parent !== null && typeof parent === "object") {
-      if (!(token in (parent as Record<string, unknown>))) {
+      if (!Object.prototype.hasOwnProperty.call(parent, token)) {
         throw new PatchError(i, `path segment ${JSON.stringify(token)} does not exist in "${op.path}"`);
       }
       parent = (parent as Record<string, unknown>)[token];
@@ -99,10 +115,10 @@ function applyOne(root: unknown, op: PatchOp, i: number): unknown {
     if (op.op === "add") {
       obj[last] = op.value; // add to an object member creates or replaces it
     } else if (op.op === "remove") {
-      if (!(last in obj)) throw new PatchError(i, `remove target ${JSON.stringify(last)} does not exist in "${op.path}"`);
+      if (!Object.prototype.hasOwnProperty.call(obj, last)) throw new PatchError(i, `remove target ${JSON.stringify(last)} does not exist in "${op.path}"`);
       delete obj[last];
     } else {
-      if (!(last in obj)) throw new PatchError(i, `replace target ${JSON.stringify(last)} does not exist in "${op.path}"`);
+      if (!Object.prototype.hasOwnProperty.call(obj, last)) throw new PatchError(i, `replace target ${JSON.stringify(last)} does not exist in "${op.path}"`);
       obj[last] = op.value;
     }
   } else {
