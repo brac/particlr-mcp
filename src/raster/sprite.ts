@@ -49,10 +49,25 @@ export interface SpriteParams {
  * samples with byte-identical math (M2 parity — the trail shares the layer's
  * texture, so its taps must match the sprite path exactly). */
 export function sampleBilinearPM(tex: PreparedTexture, cell: CellRect, sx: number, sy: number, out: Float32Array): void {
-  const minX = cell.cx;
-  const maxX = cell.cx + cell.cw - 1;
-  const minY = cell.cy;
-  const maxY = cell.cy + cell.ch - 1;
+  // Clamp taps in INTEGER texel space so every tap index is a whole texel inside
+  // the cell (R-3). When cols/rows don't divide the sheet, cell.cx/cw are
+  // fractional; using them raw as clamp bounds made a tap index fractional →
+  // pmx[fractional] is undefined → undefined*w is NaN, which then poisons the
+  // premultiplied framebuffer through every blend. ceil/floor on already-integer
+  // bounds (the common evenly-dividing case) are identities, so byte-identical.
+  const minX = Math.ceil(cell.cx);
+  const maxX = Math.floor(cell.cx + cell.cw) - 1;
+  const minY = Math.ceil(cell.cy);
+  const maxY = Math.floor(cell.cy + cell.ch) - 1;
+  // Degenerate sub-texel cell (no whole texel to sample): emit transparent black
+  // rather than read out of bounds / NaN.
+  if (maxX < minX || maxY < minY) {
+    out[0] = 0;
+    out[1] = 0;
+    out[2] = 0;
+    out[3] = 0;
+    return;
+  }
   const fx = sx - 0.5;
   const fy = sy - 0.5;
   let x0 = Math.floor(fx);

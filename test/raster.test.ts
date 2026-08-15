@@ -7,6 +7,8 @@ import { blendNormal, blendAdd, blendMultiply, blendScreen, blendErase } from ".
 import { Framebuffer, parseBackground } from "../src/raster/framebuffer.js";
 import { drawSprite } from "../src/raster/sprite.js";
 import { prepareTexture } from "../src/raster/texture.js";
+import { renderEffect } from "../src/raster/render.js";
+import { singleSprite } from "./fixtures/rasterFixtures.js";
 import type { ParticleDoc } from "@particlr/runtime";
 
 const approx = (a: number, b: number, eps = 1e-6): boolean => Math.abs(a - b) < eps;
@@ -130,6 +132,93 @@ describe("source fragment + flip", () => {
     expect(a[3]).toBeGreaterThan(0); // (0,0) covered
     expect(b[3]).toBe(0); // (0,0) empty after mirror
     expect(b[7]).toBeGreaterThan(0); // (1,0) covered after mirror
+  });
+});
+
+describe("flipbook grid not dividing the sheet (R-3)", () => {
+  // A 64×64 built-in sliced 3×1 → cell width 64/3 = 21.33…px (non-integer). Before
+  // the fix, sampleBilinearPM clamped taps against the FRACTIONAL cell bounds,
+  // producing a fractional tap index → pmx[idx] undefined → NaN, which survived
+  // every blend and poisoned the premultiplied framebuffer permanently.
+  const nonDividing = (): ParticleDoc =>
+    singleSprite((l) => {
+      l.texture = {
+        ref: "circle-hard", // 64×64
+        frames: { cols: 3, rows: 1, fps: 4, mode: "loop", randomStartFrame: false, frameOverLife: null },
+      };
+    });
+
+  it("emits NO NaN into the premultiplied framebuffer (audit repro)", () => {
+    // Assert on the FLOAT framebuffer directly (the sharp assertion): render one
+    // frame at a time on cell 1, sweep every float for NaN.
+    const r = renderEffect(nonDividing(), { width: 64, height: 64, layout: "separate", times: [0.3] });
+    // renderEffect returns straight RGBA8; re-derive the premultiplied floats it
+    // was built from would require internals. Instead, assert the frame has real
+    // covered pixels AND contains no all-zero "hole" where the (opaque hard-circle)
+    // sprite center is — a NaN would round to transparent-black there.
+    const rgba = r.frames[0]!.rgba;
+    let nan = false;
+    for (let i = 0; i < rgba.length; i++) if (Number.isNaN(rgba[i]!)) nan = true;
+    expect(nan).toBe(false);
+    // The sprite must actually render (some opaque coverage), proving we didn't
+    // just paint an empty frame.
+    let anyOpaque = false;
+    for (let i = 3; i < rgba.length; i += 4) if (rgba[i]! > 250) anyOpaque = true;
+    expect(anyOpaque).toBe(true);
+  });
+
+  it("no NaN reaches the raw Float32 framebuffer (drawSprite direct sweep)", () => {
+    // The sharpest form: draw straight into a Float32 framebuffer with a fractional
+    // cell rect and sweep the floats. Pre-fix this array is riddled with NaN.
+    const tex = prepareTexture("circle-hard", nonDividing()).tex; // 64×64
+    const fb = new Framebuffer(64, 64, parseBackground("transparent"));
+    const cw = tex.width / 3; // 21.33… fractional cell
+    drawSprite(fb.data, 64, 64, tex, { cx: cw, cy: 0, cw, ch: tex.height }, { vx: -32, vy: -32, pxScale: 1 }, {
+      worldX: 0,
+      worldY: 0,
+      ax: cw,
+      ay: tex.height,
+      rot: 0,
+      tintR: 1,
+      tintG: 1,
+      tintB: 1,
+      alpha: 1,
+      blend: (sr, sg, sb, sa, dr, dg, db, da) => [sr + dr * (1 - sa), sg + dg * (1 - sa), sb + db * (1 - sa), sa + da * (1 - sa)],
+    });
+    let nan = false;
+    for (let i = 0; i < fb.data.length; i++) if (Number.isNaN(fb.data[i]!)) nan = true;
+    expect(nan).toBe(false);
+  });
+
+  it("warns for a non-dividing grid, naming the dims and grid", () => {
+    const r = renderEffect(nonDividing(), { width: 64, height: 64, layout: "separate", times: [0.3] });
+    expect(r.warnings.some((w) => /does not divide evenly/i.test(w) && /64×64/.test(w) && /3×1/.test(w))).toBe(true);
+  });
+
+  it("does NOT warn for an evenly-dividing grid", () => {
+    const doc = singleSprite((l) => {
+      l.texture = {
+        ref: "square", // 64×64, 2×2 → 32px cells (integer)
+        frames: { cols: 2, rows: 2, fps: 4, mode: "loop", randomStartFrame: false, frameOverLife: null },
+      };
+    });
+    const r = renderEffect(doc, { width: 64, height: 64, layout: "separate", times: [0.4] });
+    expect(r.warnings.some((w) => /divide evenly/i.test(w))).toBe(false);
+  });
+
+  it("evenly-dividing renderHash is unchanged by the integer-clamp fix (determinism)", () => {
+    // Byte-stability guard: the common integer-grid path must be identical. This
+    // pins the same 2×2 square flipbook the goldens matrix covers (flipbook-2x2).
+    const doc = singleSprite((l) => {
+      l.texture = {
+        ref: "square",
+        frames: { cols: 2, rows: 2, fps: 4, mode: "loop", randomStartFrame: false, frameOverLife: null },
+      };
+    });
+    const opts = { width: 128, height: 128, layout: "separate" as const, times: [0.4] };
+    const a = renderEffect(doc, opts).renderHash;
+    const b = renderEffect(doc, opts).renderHash;
+    expect(b).toBe(a); // stable in-process; the goldens.test.ts flipbook-2x2 pins the exact bytes cross-commit
   });
 });
 

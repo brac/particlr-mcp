@@ -101,6 +101,17 @@ function buildLayerCtxs(doc: ParticleDoc, warnings: string[]): LayerCtx[] {
     const resolved = prepareTexture(layer.texture.ref, doc); // throws RenderError on unsupported embedded
     if (resolved.warning) warnings.push(resolved.warning);
     const fb = layer.texture.frames;
+    // R-3: a flipbook grid that doesn't evenly divide the sheet leaves fractional
+    // cell rects. The CPU rasterizer clamps taps to whole texels (so no NaN/holes),
+    // but edge cells get cropped and won't match the GPU adapters' fractional-UV
+    // sampling. Warn ONCE per offending layer/texture so the author can re-slice.
+    if (fb !== null && fb.cols * fb.rows > 1 && (resolved.tex.width % fb.cols !== 0 || resolved.tex.height % fb.rows !== 0)) {
+      warnings.push(
+        `Texture "${layer.texture.ref}" is ${resolved.tex.width}×${resolved.tex.height}px but its flipbook grid is ` +
+          `${fb.cols}×${fb.rows}, which does not divide evenly; the CPU renderer clamps frame samples to whole ` +
+          `texels and edge cells may be cropped. Use sheet dimensions divisible by the grid.`,
+      );
+    }
     const max = Math.max(1, layer.emission.maxParticles);
     // Trail geometry sizing mirrors the pixi adapter (renderer.ts ~L269):
     //   connect     -> ONE ribbon of up to `max` points: makeTrailGeometry(1, max)
