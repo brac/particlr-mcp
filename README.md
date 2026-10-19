@@ -35,7 +35,7 @@ An agent authoring an effect works this cycle:
 1. `get_reference("authoring-guide")` — how to make a `.prt` *look* good:
    units, layer recipes, blend idioms, common mistakes. `"format-spec"` and
    `"schema"` are the normative references.
-2. `list_presets` / `get_preset` — 57 CC0 effects (explosions, fire, smoke,
+2. `list_presets` / `get_preset` — 71 CC0 effects (explosions, fire, smoke,
    shields, trails, weather…) as a few-shot corpus. Pull the closest one and
    mutate it.
 3. `open_effect` — validate and store the doc under a session handle.

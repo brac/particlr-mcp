@@ -4,9 +4,9 @@ import { handleListPresets, handleGetPreset } from "../src/tools/presets.js";
 import { listPresetNames, readPresetText } from "../src/assets.js";
 
 describe("list_presets / get_preset", () => {
-  it("lists all 57 shipped presets", () => {
+  it("lists all 71 shipped presets", () => {
     const out = handleListPresets().structuredContent as { presets: { name: string; layerCount: number; schemaVersion: number }[] };
-    expect(out.presets.length).toBe(57);
+    expect(out.presets.length).toBe(71);
   });
 
   it("every preset parses ok (they double as fixtures)", () => {

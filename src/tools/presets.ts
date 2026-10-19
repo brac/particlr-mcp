@@ -1,4 +1,4 @@
-// list_presets / get_preset — the 57 shipped .prt presets as the agent's
+// list_presets / get_preset — the 71 shipped .prt presets as the agent's
 // few-shot corpus. list gives a cheap index; get returns the full document text
 // plus a parsed summary. Both parse through the real pipeline, so a preset that
 // failed to parse would surface here (they double as fixtures).
