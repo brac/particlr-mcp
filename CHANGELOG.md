@@ -1,6 +1,21 @@
 # Changelog — @particlr/mcp
 
-## 0.2.0 — 2026-08-15 (unreleased at time of writing)
+## 0.2.1 — 2026-10-19
+
+Dependency refresh. No tool or schema-surface changes in the server itself.
+
+### Changed
+
+- Depends on `@particlr/runtime@^0.8.0` (was `^0.6.0`). The old range
+  resolved a stale nested published copy of the runtime, so the tools
+  validated against an older `.prt` schema than the current runtime ships.
+- `@modelcontextprotocol/sdk` 1.29.0 to 1.32.1, which clears the SDK's high
+  advisory. `npm audit fix` also cleared the transitive hono, qs, proxy-addr,
+  fast-uri, ip-address and xmldom findings. The server is stdio-only, so the
+  HTTP-layer advisories were not reachable in its use. The declared range
+  is now `^1.32.1`, so a fresh install cannot resolve the advisory version.
+
+## 0.2.0 — 2026-08-15
 
 Hardening release from the 2026-08-15 adversarial audit. **Contains a
 security fix — update as soon as it is published.**

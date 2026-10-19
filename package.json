@@ -1,6 +1,6 @@
 {
   "name": "@particlr/mcp",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "mcpName": "io.github.brac/particlr-mcp",
   "description": "MCP server giving agents a deterministic feedback loop for authoring particlr .prt particle effects: validate, simulate, render to PNG, patch — headless, in Node.",
   "license": "MIT",
@@ -36,7 +36,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.29.0",
+    "@modelcontextprotocol/sdk": "^1.32.1",
     "@particlr/runtime": "^0.8.0",
     "zod": "^3.25"
   }

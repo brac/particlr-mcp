@@ -40,7 +40,7 @@ const SESSION_WRITE = {
 } as const;
 
 // Pinned to package.json version by test/version.test.ts — bump both together.
-export const MCP_VERSION = "0.2.0";
+export const MCP_VERSION = "0.2.1";
 
 export function createServer(): McpServer {
   const server = new McpServer({ name: "particlr-mcp", version: MCP_VERSION });
