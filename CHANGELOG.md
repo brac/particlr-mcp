@@ -1,5 +1,13 @@
 # Changelog — @particlr/mcp
 
+## 0.3.0 — 2026-11-02
+
+### Changed
+
+- Depends on `@particlr/runtime@^0.9.0` (schemaVersion 13, pixel trails).
+- `render_effect` draws stamp trails: the rasterizer sizes its buffers through
+  `makeTrailGeometryFor`. The authoring guide gains a pixel-trail recipe.
+
 ## 0.2.1 — 2026-10-19
 
 Dependency refresh. No tool or schema-surface changes in the server itself.
