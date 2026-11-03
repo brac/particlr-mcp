@@ -270,6 +270,30 @@ A `trail` module turns a layer's particles into ribbons. Two modes:
   a `width` curve that's fat in the middle (`[0:22, 0.6:14, 1:5]`). Fewer than 2 live
   particles → no ribbon, so keep the emission rate up.
 
+Two v13 fields change how a trail looks. `style: "stamps"` (default `"ribbon"`)
+draws one hard copy of the particle's texture per stored point instead of a
+ribbon. `colorMode: "multiply"` (default `"replace"`) multiplies the trail
+gradient's rgb by the particle's current colour, so a trail keeps the particle's
+colour and per-instance tint while the gradient's alpha fades it.
+
+**Pixel trail** (crisp, tinted, fading copies for pixel-art games):
+
+- `texture`: an opaque white square user texture (for example a 4x4 white PNG);
+  `blend: "normal"`; a small particle `size` (1 to 3 px).
+- `trail`: `mode: "perParticle"`, `style: "stamps"`, `colorMode: "multiply"`,
+  `maxPoints` 3 to 6, `minVertexDistance` about one particle size, and `color` a
+  white gradient whose alpha runs 1 to 0 (`[0:#ffffff a1, 1:#ffffff a0]`).
+  `width` is ignored for stamps.
+- Per-instance tint: declare a colour param and point the layer's `tintParam` at
+  it; the stamps pick up the tint through `colorMode: "multiply"`.
+- Stamps are square at the particle's size and take its rotation, but not its
+  aspect, speed stretch or flips.
+
+A trail records at most one point per sim step (when the particle has moved at
+least `minVertexDistance`), so its length in time is at most `maxPoints` steps
+and depends on the host's step rate: the same document gives a shorter trail in
+time when the host steps at 144 Hz than at 60 Hz.
+
 Trails ignore flipbook frames (validator warns, E18) and are not eroded by dissolve
 (E25). The trail shares its layer's texture and blend and draws **under** that
 layer's sprites.
