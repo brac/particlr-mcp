@@ -12,7 +12,7 @@ import {
   Effect,
   computeRenderState,
   makeRenderBuffers,
-  makeTrailGeometry,
+  makeTrailGeometryFor,
   serializeParticle,
   type LayerRenderBuffers,
   type ParticleDoc,
@@ -131,14 +131,14 @@ function buildLayerCtxs(doc: ParticleDoc, warnings: string[]): LayerCtx[] {
       );
     }
     const max = Math.max(1, layer.emission.maxParticles);
-    // Trail geometry sizing mirrors the pixi adapter (renderer.ts ~L269):
-    //   connect     -> ONE ribbon of up to `max` points: makeTrailGeometry(1, max)
-    //   perParticle -> `max` ribbons of `maxPoints`:      makeTrailGeometry(max, maxPoints)
+    // Trail geometry sizing is the shared core rule every adapter uses
+    // (makeTrailGeometryFor): connect -> ONE ribbon of up to `max` points;
+    // perParticle -> `max` ribbons of `maxPoints`, or `max * maxPoints` stamps.
     const trail = layer.trail;
     let trailGeom: TrailGeometry | null = null;
     let trailMode: TrailMode | null = null;
     if (trail !== null) {
-      trailGeom = trail.mode === "connect" ? makeTrailGeometry(1, max) : makeTrailGeometry(max, trail.maxPoints);
+      trailGeom = makeTrailGeometryFor(trail, max);
       trailMode = trail.mode;
     }
     return {
