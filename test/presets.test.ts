@@ -13,7 +13,7 @@ describe("list_presets / get_preset", () => {
     for (const name of listPresetNames()) {
       const parsed = parseParticle(readPresetText(name));
       expect(parsed.ok, `${name} should parse`).toBe(true);
-      expect(parsed.doc!.schemaVersion).toBe(12);
+      expect(parsed.doc!.schemaVersion).toBe(13);
       expect(parsed.doc!.layers.length).toBeGreaterThan(0);
     }
   });
@@ -26,7 +26,7 @@ describe("list_presets / get_preset", () => {
     };
     expect(out.name).toBe("explosion");
     expect(out.doc).toContain("schemaVersion");
-    expect(out.summary.schemaVersion).toBe(12);
+    expect(out.summary.schemaVersion).toBe(13);
     expect(out.summary.layerCount).toBeGreaterThan(0);
   });
 

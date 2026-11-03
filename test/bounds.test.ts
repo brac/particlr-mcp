@@ -205,7 +205,9 @@ describe("determinism is untouched by the bounds", () => {
     expect(a.renderHash).toBe(b.renderHash);
     expect(Buffer.from(a.frames[0]!.rgba).equals(Buffer.from(b.frames[0]!.rgba))).toBe(true);
     // Pinned pre-fix value: the bounds must not move any valid render.
-    expect(a.renderHash).toBe("284a6ca1");
+    // renderHash folds in serializeParticle(doc), so the v13 schemaVersion stamp
+    // moves it (the rgba equality above is the pixel check).
+    expect(a.renderHash).toBe("8039ccc0");
   });
 
   it("an in-budget simulate keeps its statehash", () => {
