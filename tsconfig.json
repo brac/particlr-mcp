@@ -1,6 +1,6 @@
 {
-  "//": "Node-safe typecheck config. Extends the runtime's base (ES2022, strict, noUncheckedIndexedAccess). `@particlr/runtime` type-resolves to SOURCE via paths (editor pattern, MCP_M0_PLAN fact 4); at RUNTIME the built bin resolves it via the workspace symlink to the runtime's dist.",
-  "extends": "../runtime/tsconfig.base.json",
+  "//": "Node-safe typecheck config. Extends the package's local base (a copy of the runtime's: ES2022, strict, noUncheckedIndexedAccess). In the monorepo `@particlr/runtime` type-resolves to SOURCE via paths (editor pattern, MCP_M0_PLAN fact 4); in the standalone mirror ../runtime does not exist and TypeScript falls back to node_modules (the registry package). At RUNTIME the built bin resolves it via node_modules either way.",
+  "extends": "./tsconfig.base.json",
   "compilerOptions": {
     "baseUrl": ".",
     "paths": {

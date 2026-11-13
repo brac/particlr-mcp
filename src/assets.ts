@@ -9,7 +9,10 @@
 //     dist/assets -> the built bin's preset/reference calls MUST fail; a repo
 //     fallback here would silently mask the deletion and is therefore wrong).
 //   - Source run (src/assets.ts, dirname basename === "src"): vitest runs the
-//     TypeScript unbuilt, so read straight from the repo tree (presets/, docs/).
+//     TypeScript unbuilt, so read straight from the package's committed
+//     assets/ (presets/, FORMAT_SPEC.md), synced from the monorepo root by
+//     scripts/sync-assets.mjs. Nothing reads above the package, so the package
+//     also runs when mirrored to its own repo.
 //
 // particle.schema.json is not copied — it ships in @particlr/runtime and is
 // resolved through node's own resolver (createRequire), which requires the
@@ -22,17 +25,18 @@ import { basename, dirname, resolve } from "node:path";
 const moduleDir = dirname(fileURLToPath(import.meta.url));
 const inDist = basename(moduleDir) === "dist";
 
-// packages/mcp/{src,dist} -> repo root is three levels up in BOTH cases (both
-// dirs sit one level under packages/mcp). Only used for the source-run branch.
-const repoRoot = resolve(moduleDir, "..", "..", "..");
+// packages/mcp/src -> packages/mcp. Only used for the source-run branch.
+const pkgDir = resolve(moduleDir, "..");
 
 /** Directory holding the .prt preset corpus. */
-export const PRESETS_DIR = inDist ? resolve(moduleDir, "assets", "presets") : resolve(repoRoot, "presets");
+export const PRESETS_DIR = inDist
+  ? resolve(moduleDir, "assets", "presets")
+  : resolve(pkgDir, "assets", "presets");
 
 /** Absolute path to FORMAT_SPEC.md. */
 export const FORMAT_SPEC_PATH = inDist
   ? resolve(moduleDir, "assets", "FORMAT_SPEC.md")
-  : resolve(repoRoot, "docs", "FORMAT_SPEC.md");
+  : resolve(pkgDir, "assets", "FORMAT_SPEC.md");
 
 // AUTHORING_GUIDE.md is authored IN this package (src/assets/) — unlike
 // FORMAT_SPEC.md which lives in repo docs/. It sits at `<moduleDir>/assets/` in

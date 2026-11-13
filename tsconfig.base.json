@@ -1,0 +1,19 @@
+{
+  "//": "Local copy of packages/runtime/tsconfig.base.json (itself a copy of the monorepo root base). It lives here so @particlr/mcp builds STANDALONE when mirrored to its own repo with git subtree split, where ../runtime does not exist. KEEP IN SYNC: compilerOptions must equal the runtime's copy; test/standalone.test.ts enforces it in the monorepo.",
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2022"],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "isolatedModules": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "resolveJsonModule": true,
+    "forceConsistentCasingInFileNames": true,
+    "useDefineForClassFields": true
+  }
+}

@@ -14,6 +14,7 @@
 // step immediately before `npm test`.
 import { describe, it, expect, beforeAll } from "vitest";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -27,18 +28,18 @@ interface ImageBlock {
 }
 
 const testDir = dirname(fileURLToPath(import.meta.url));
-const repoRoot = resolve(testDir, "..", "..", ".."); // packages/mcp/test -> repo root
+const presetsDir = resolve(testDir, "..", "assets", "presets"); // the package's synced corpus
 const binPath = resolve(testDir, "..", "dist", "index.js");
 const builtPresetsDir = resolve(testDir, "..", "dist", "assets", "presets");
-const explosionText = readFileSync(resolve(repoRoot, "presets", "explosion.prt"), "utf8");
+const explosionText = readFileSync(resolve(presetsDir, "explosion.prt"), "utf8");
 // A trail-bearing doc (perParticle ribbon) passed AS a doc string to the built bin —
 // exercises the M2 trail pass across the process boundary.
 const cometText = readFileSync(resolve(testDir, "fixtures", "comet.prt"), "utf8");
 // A looping doc (shield-shimmer, duration 2.5) for the M2.5 loop-seam overrun, and a
 // non-looping doc (dust-puff) for the ignored-with-warning branch.
-const shieldText = readFileSync(resolve(repoRoot, "presets", "shield-shimmer.prt"), "utf8");
+const shieldText = readFileSync(resolve(presetsDir, "shield-shimmer.prt"), "utf8");
 const shieldDuration = (JSON.parse(shieldText) as { duration: number }).duration;
-const dustPuffText = readFileSync(resolve(repoRoot, "presets", "dust-puff.prt"), "utf8");
+const dustPuffText = readFileSync(resolve(presetsDir, "dust-puff.prt"), "utf8");
 const dustPuffDuration = (JSON.parse(dustPuffText) as { duration: number }).duration;
 
 async function connect(): Promise<Client> {
@@ -55,22 +56,35 @@ async function connect(): Promise<Client> {
 // it, so a build interrupted mid-copy leaves index.js present and the corpus
 // short — the exact state that used to produce baffling get_preset failures.
 beforeAll(() => {
-  const buildHint = "Run `npm run build` at the repo root first (CI does this in its own step).";
+  const buildHint = "Run `npm run build` first (at the repo root in the monorepo; CI does this in its own step).";
+  // Resolve the runtime through node's resolver (not vitest's source alias),
+  // which finds what the spawned bin will load: the workspace symlink to a
+  // built dist in the monorepo, the registry package in a standalone checkout.
+  // The runtime's "." export has only an `import` condition, so require.resolve
+  // cannot resolve it directly; resolve the schema subpath (exported without
+  // conditions, and itself read by the bin) and expect index.js beside it.
+  let runtimeEntry: string | null = null;
+  try {
+    const schema = createRequire(import.meta.url).resolve("@particlr/runtime/particle.schema.json");
+    runtimeEntry = resolve(dirname(schema), "index.js");
+  } catch {
+    runtimeEntry = null;
+  }
   expect(
-    existsSync(resolve(repoRoot, "packages", "runtime", "dist", "index.js")),
-    `@particlr/runtime is not built (packages/runtime/dist/index.js missing). ${buildHint}`,
+    runtimeEntry !== null && existsSync(runtimeEntry),
+    `@particlr/runtime does not resolve to a built entry (${runtimeEntry ?? "unresolved"}). ${buildHint}`,
   ).toBe(true);
   expect(
     existsSync(binPath),
     `@particlr/mcp bin is not built (${binPath} missing). ${buildHint}`,
   ).toBe(true);
-  const sourcePresets = readdirSync(resolve(repoRoot, "presets")).filter((f) => f.endsWith(".prt"));
+  const sourcePresets = readdirSync(presetsDir).filter((f) => f.endsWith(".prt"));
   const builtPresets = existsSync(builtPresetsDir)
     ? readdirSync(builtPresetsDir).filter((f) => f.endsWith(".prt"))
     : [];
   expect(
     builtPresets.length,
-    `The built bin's preset corpus is stale or incomplete (${builtPresets.length} in dist/assets/presets, ${sourcePresets.length} in presets/). ${buildHint}`,
+    `The built bin's preset corpus is stale or incomplete (${builtPresets.length} in dist/assets/presets, ${sourcePresets.length} in assets/presets/). ${buildHint}`,
   ).toBe(sourcePresets.length);
 });
 

@@ -12,10 +12,10 @@ import { encodePng } from "../../src/png/encode.js";
 import type { RenderOptions } from "../../src/raster/render.js";
 
 const testDir = dirname(fileURLToPath(import.meta.url));
-const repoRoot = resolve(testDir, "..", "..", "..", ".."); // packages/mcp/test/fixtures -> repo root
+const presetsDir = resolve(testDir, "..", "..", "assets", "presets"); // packages/mcp/test/fixtures -> packages/mcp/assets/presets
 
 export function presetDoc(name: string): ParticleDoc {
-  const text = readFileSync(resolve(repoRoot, "presets", `${name}.prt`), "utf8");
+  const text = readFileSync(resolve(presetsDir, `${name}.prt`), "utf8");
   const res = parseParticle(JSON.parse(text));
   if (!res.ok || res.doc === null) throw new Error(`fixture preset ${name} failed to parse`);
   return res.doc;

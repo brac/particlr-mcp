@@ -10,11 +10,11 @@ import { parseParticle } from "@particlr/runtime";
 import { renderEffect } from "../src/raster/render.js";
 
 const testDir = dirname(fileURLToPath(import.meta.url));
-const repoRoot = resolve(testDir, "..", "..", "..");
+const presetsDir = resolve(testDir, "..", "assets", "presets");
 
 describe("raster perf", () => {
   it("renders a 64-frame contact sheet of explosion in <= 2000 ms", () => {
-    const text = readFileSync(resolve(repoRoot, "presets", "explosion.prt"), "utf8");
+    const text = readFileSync(resolve(presetsDir, "explosion.prt"), "utf8");
     const doc = parseParticle(JSON.parse(text)).doc!;
     // Warm once (JIT + texture cache) so the measured run reflects steady state.
     renderEffect(doc, { frames: 64, layout: "sheet" });
