@@ -1,5 +1,14 @@
 # Changelog — @particlr/mcp
 
+## Unreleased
+
+### Fixed
+
+- `render_effect` decodes 8-bit grayscale (colour type 0) and gray+alpha
+  (colour type 4) PNG textures. It used to reject them, which made the
+  bundled `blast-anim` preset fail to render. Palette PNGs are still
+  rejected.
+
 ## 0.3.1 — 2026-11-13
 
 Metadata only. No behaviour change.
