@@ -79,4 +79,5 @@ before disconnecting.
 
 ## License
 
-MIT
+MIT. See [LICENSE](./LICENSE). The source is public at
+https://github.com/brac/particlr-mcp.
