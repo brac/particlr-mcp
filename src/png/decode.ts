@@ -1,6 +1,8 @@
-// Minimal PNG decoder (MCP_M1_PLAN fact 5): 8-bit, non-interlaced, colorType 6
-// (RGBA) or 2 (RGB → expanded to opaque RGBA). Everything else is rejected with
-// an actionable message. This is the ONLY path for embedded textures: Node has
+// Minimal PNG decoder (MCP_M1_PLAN fact 5): 8-bit, non-interlaced, colorType 0
+// (gray), 2 (RGB), 4 (gray+alpha) or 6 (RGBA), expanded to straight RGBA8.
+// Palette PNGs are rejected, and a tRNS chunk is ignored (a colour-keyed image
+// decodes opaque). Everything else is rejected with an actionable message.
+// This is the ONLY path for embedded textures: Node has
 // no `createImageBitmap`, so the CPU renderer decodes base64 PNG payloads here.
 // Zero dependencies (node:zlib inflate + hand-rolled un-filtering).
 import { inflateSync } from "node:zlib";
@@ -45,8 +47,9 @@ function paeth(a: number, b: number, c: number): number {
 
 /**
  * Decode a PNG byte array to straight RGBA8. Throws Error with an actionable
- * message on anything outside the supported subset (interlaced, 16-bit, palette,
- * grayscale) or on a corrupt/mismatched CRC — the tool surfaces these as an
+ * message on anything outside the supported subset (interlaced, non-8-bit, palette
+ * colour type 3; colour types 0, 2, 4 and 6 are read, and a tRNS chunk is ignored)
+ * or on a corrupt/mismatched CRC — the tool surfaces these as an
  * `isError` so an agent knows to supply a plain 8-bit PNG.
  */
 export function decodePng(bytes: Uint8Array): DecodedPng {
