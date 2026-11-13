@@ -55,6 +55,36 @@ describe("png codec", () => {
     expect(Array.from(dec.pixels)).toEqual([10, 20, 30, 255, 40, 50, 60, 255, 70, 80, 90, 255, 100, 110, 120, 255]);
   });
 
+  it("decodes 8-bit grayscale (colorType 0) to opaque RGBA with gray replicated", () => {
+    const w = 3;
+    const h = 2;
+    const gray = [0, 100, 255, 7, 8, 9];
+    const raw = new Uint8Array(h * (w + 1));
+    for (let y = 0; y < h; y++) {
+      raw[y * (w + 1)] = 0;
+      for (let x = 0; x < w; x++) raw[y * (w + 1) + 1 + x] = gray[y * w + x]!;
+    }
+    const dec = decodePng(buildPng(w, h, 0, deflateSync(raw)));
+    expect(dec.width).toBe(w);
+    expect(dec.height).toBe(h);
+    expect(Array.from(dec.pixels)).toEqual(gray.flatMap((g) => [g, g, g, 255]));
+  });
+
+  it("decodes 8-bit gray+alpha (colorType 4) under every scanline filter (stride is 2 bytes per pixel)", () => {
+    const w = 4;
+    const h = 5;
+    const ga = new Uint8Array(w * h * 2);
+    for (let i = 0; i < w * h; i++) {
+      ga[i * 2] = (i * 37 + 11) & 0xff;
+      ga[i * 2 + 1] = (i * 53 + 90) & 0xff;
+    }
+    const raw = filterRows(ga, w, h, 2, [0, 1, 2, 3, 4]);
+    const dec = decodePng(buildPng(w, h, 4, deflateSync(raw)));
+    const want: number[] = [];
+    for (let i = 0; i < w * h; i++) want.push(ga[i * 2]!, ga[i * 2]!, ga[i * 2]!, ga[i * 2 + 1]!);
+    expect(Array.from(dec.pixels)).toEqual(want);
+  });
+
   it("rejects interlaced, 16-bit, and palette PNGs actionably", () => {
     const good = encodePng(makeRGBA(4, 4), 4, 4);
     // interlace byte is IHDR data offset 12 (after 8-byte sig + 8-byte chunk header + 12 IHDR bytes).
@@ -127,4 +157,31 @@ function buildPng(w: number, h: number, colorType: number, idat: Uint8Array): Ui
 function fixIhdrCrc(png: Uint8Array): void {
   const typeAndData = png.subarray(8 + 4, 8 + 8 + 13); // IHDR type(4)+data(13)
   png.set(u32(crc32(typeAndData)), 8 + 8 + 13);
+}
+
+/** Filter tight pixel data row by row (filter type per row from `types`, cycled) so
+ * the decoder's per-bpp neighbour lookups are exercised. */
+function filterRows(px: Uint8Array, w: number, h: number, bpp: number, types: number[]): Uint8Array {
+  const stride = w * bpp;
+  const out = new Uint8Array(h * (stride + 1));
+  const paeth = (a: number, b: number, c: number): number => {
+    const p = a + b - c;
+    const pa = Math.abs(p - a);
+    const pb = Math.abs(p - b);
+    const pc = Math.abs(p - c);
+    return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+  };
+  for (let y = 0; y < h; y++) {
+    const f = types[y % types.length]!;
+    out[y * (stride + 1)] = f;
+    for (let x = 0; x < stride; x++) {
+      const cur = px[y * stride + x]!;
+      const a = x >= bpp ? px[y * stride + x - bpp]! : 0;
+      const b = y > 0 ? px[(y - 1) * stride + x]! : 0;
+      const c = y > 0 && x >= bpp ? px[(y - 1) * stride + x - bpp]! : 0;
+      const pred = f === 0 ? 0 : f === 1 ? a : f === 2 ? b : f === 3 ? (a + b) >> 1 : paeth(a, b, c);
+      out[y * (stride + 1) + 1 + x] = (cur - pred) & 0xff;
+    }
+  }
+  return out;
 }

@@ -95,12 +95,14 @@ export function decodePng(bytes: Uint8Array): DecodedPng {
   if (!sawIEND) throw new Error("PNG missing IEND");
   if (bitDepth !== 8) throw new Error(`unsupported PNG bit depth ${bitDepth}; the CPU renderer needs 8-bit`);
   if (interlace !== 0) throw new Error("unsupported interlaced PNG; re-export as non-interlaced (Adam7 not supported)");
-  if (colorType !== 6 && colorType !== 2) {
+  // Channels per pixel by colour type: 0 gray, 2 RGB, 4 gray+alpha, 6 RGBA. Palette (3) is unsupported.
+  const channelsByType: Record<number, number> = { 0: 1, 2: 3, 4: 2, 6: 4 };
+  const channels = channelsByType[colorType];
+  if (channels === undefined) {
     throw new Error(
-      `unsupported PNG color type ${colorType}; the CPU renderer needs truecolor RGBA (6) or RGB (2), not palette/grayscale`,
+      `unsupported PNG color type ${colorType}; the CPU renderer supports grayscale (0), RGB (2), gray+alpha (4) and RGBA (6), not palette`,
     );
   }
-  const channels = colorType === 6 ? 4 : 3;
 
   // R-7: IHDR is attacker-controlled — bound it BEFORE inflating or allocating.
   // A ~1 MB IDAT declaring 20000×20000 otherwise inflates to gigabytes and
@@ -177,16 +179,25 @@ export function decodePng(bytes: Uint8Array): DecodedPng {
     }
   }
 
-  // Expand to RGBA8 (colorType 2 → opaque alpha).
+  // Expand to RGBA8 (types without alpha get opaque alpha; gray is replicated to R, G, B).
   const pixels = new Uint8Array(width * height * 4);
   if (channels === 4) {
     pixels.set(unfiltered.subarray(0, width * height * 4));
   } else {
     for (let i = 0; i < width * height; i++) {
-      pixels[i * 4] = unfiltered[i * 3]!;
-      pixels[i * 4 + 1] = unfiltered[i * 3 + 1]!;
-      pixels[i * 4 + 2] = unfiltered[i * 3 + 2]!;
-      pixels[i * 4 + 3] = 255;
+      const s = i * channels;
+      if (channels >= 3) {
+        pixels[i * 4] = unfiltered[s]!;
+        pixels[i * 4 + 1] = unfiltered[s + 1]!;
+        pixels[i * 4 + 2] = unfiltered[s + 2]!;
+        pixels[i * 4 + 3] = 255;
+      } else {
+        const g = unfiltered[s]!;
+        pixels[i * 4] = g;
+        pixels[i * 4 + 1] = g;
+        pixels[i * 4 + 2] = g;
+        pixels[i * 4 + 3] = channels === 2 ? unfiltered[s + 1]! : 255;
+      }
     }
   }
 
