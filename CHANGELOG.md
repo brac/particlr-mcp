@@ -1,5 +1,16 @@
 # Changelog — @particlr/mcp
 
+## 0.3.1 — 2026-11-13
+
+Metadata only. No behaviour change.
+
+### Changed
+
+- `package.json` and `server.json` now carry `repository` and `bugs`
+  pointing at the public source mirror, https://github.com/brac/particlr-mcp.
+- The package builds and tests standalone from its own `assets/` copy and
+  `tsconfig.base.json`, so the mirror is self-contained.
+
 ## 0.3.0 — 2026-11-02
 
 ### Changed

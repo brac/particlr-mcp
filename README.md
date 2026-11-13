@@ -1,5 +1,7 @@
 # @particlr/mcp
 
+Source: https://github.com/brac/particlr-mcp (MIT).
+
 An MCP server that lets coding agents author [particlr](https://particlr.com)
 `.prt` particle effects headlessly, with a real feedback loop instead of blind
 JSON generation: validate against the actual parse/migrate/validate pipeline,

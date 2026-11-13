@@ -23,6 +23,12 @@ describe("version + registry metadata coupling", () => {
     expect(serverJson.packages[0].identifier).toBe(pkg.name);
   });
 
+  it("package.json and server.json point at the public source mirror", () => {
+    expect(pkg.repository).toEqual({ type: "git", url: "git+https://github.com/brac/particlr-mcp.git" });
+    expect(pkg.bugs).toEqual({ url: "https://github.com/brac/particlr-mcp/issues" });
+    expect(serverJson.repository).toEqual({ url: "https://github.com/brac/particlr-mcp", source: "github" });
+  });
+
   it("server.json name matches package.json mcpName (registry ownership validation)", () => {
     expect(pkg.mcpName).toBeDefined();
     expect(serverJson.name).toBe(pkg.mcpName);

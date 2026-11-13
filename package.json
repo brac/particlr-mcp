@@ -1,7 +1,14 @@
 {
   "name": "@particlr/mcp",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "mcpName": "io.github.brac/particlr-mcp",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/brac/particlr-mcp.git"
+  },
+  "bugs": {
+    "url": "https://github.com/brac/particlr-mcp/issues"
+  },
   "description": "MCP server giving agents a deterministic feedback loop for authoring particlr .prt particle effects: validate, simulate, render to PNG, patch — headless, in Node.",
   "license": "MIT",
   "type": "module",
