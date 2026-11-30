@@ -1,10 +1,12 @@
-# particlr — FORMAT_SPEC.md (.prt schema; current schemaVersion 13)
+# particlr — FORMAT_SPEC.md (.prt schema; current schemaVersion 14)
 
 Schema-first is law (see CLAUDE.md "What not to do"): no editor control or runtime behavior exists unless this document defines it. A machine-readable JSON Schema (`packages/runtime/src/format/particle.schema.json`) is generated from the TypeScript types and shipped with the runtime.
 
 ## Versioning & migration rules
 
-- `schemaVersion` is a positive integer. **v13** is current (adds `trail.colorMode`
+- `schemaVersion` is a positive integer. **v14** is current (adds the `kind`
+  discriminant on every layer, the `"code"` layer kind, and the optional document
+  `palette` — see the "Code layers" section). **v13** added `trail.colorMode`
   — `"replace" | "multiply"` — and `trail.style` — `"ribbon" | "stamps"` — see the
   "Per-particle trails" section, E46/E47). **v12** added `smoothing` — a
   Catmull-Rom curvature knob — to the `polyline` spawn shape (see the "schemaVersion
@@ -55,6 +57,11 @@ Schema-first is law (see CLAUDE.md "What not to do"): no editor control or runti
   absent value the same way, so a migrated v12 document produces a byte-identical
   PRNG stream, pool state, stateHash, frames, and render as v12 — zero golden churn.
   E11 now begins refusing `schemaVersion 14`.
+- **v13 → v14 migration** adds `kind: "emitter"` to every layer (spread-defaults-first,
+  so a forward-written value is never clobbered) and changes nothing else; the
+  optional `palette` is left absent. A migrated v13 document is byte-identical in
+  PRNG stream, pool state, stateHash, frames, and render — zero golden churn. E11
+  now begins refusing `schemaVersion 15`.
 - **v10 → v11 migration** injects, into every **non-null** `wind`, the two binding
   fields `windStrengthParam: null` and `windDirectionParam: null` (both unbound;
   spread-defaults-first, so a hand-authored binding is never clobbered). A null wind
@@ -96,22 +103,27 @@ Schema-first is law (see CLAUDE.md "What not to do"): no editor control or runti
 
 ```jsonc
 {
-  "schemaVersion": 13,
+  "schemaVersion": 14,
   "meta": { "name": "Explosion", "createdWith": "particlr@0.x", "notes": "" },
   "duration": 1.2,          // seconds; effect-level clock
   "looping": true,
   "seed": 1337,             // default seed; host may override per instance
   "params": [ /* 0..N host-exposed scalar params; see "schemaVersion 6 features" */ ],
-  "layers": [ /* 0..8 Layer; ids unique within the document */ ]
+  "palette": [ /* optional (v14): 2..32 "#rrggbb" entries for code layers; see "Code layers" */ ],
+  "layers": [ /* 0..8 Layer (emitter or code, v14); ids unique within the document */ ]
 }
 ```
 
 ### Layer
 
+The shape below is an **emitter** layer. As of v14 a layer is `kind: "emitter" | "code"`;
+the code kind is specified in "Code layers (schemaVersion 14)".
+
 ```jsonc
 {
   "id": "l1",               // stable within document
   "name": "fireball",
+  "kind": "emitter",        // v14: "emitter" | "code"
   "enabled": true,
   "blend": "add",           // "normal" | "add" | "multiply" | "screen"
   "texture": {              // see Texture handling
@@ -903,6 +915,85 @@ pickers (`<input type="color">`) author at 8-bit precision (`n/255`), so a
 hand-authored sub-8-bit channel value (e.g. `r: 0.5`) is preserved by every
 edit EXCEPT a re-pick of that specific color control, which re-quantizes it.
 This is an editor-widget limit, not a format one (audit 2026-07-12, C9).
+
+## Code layers (schemaVersion 14)
+
+A **code layer** draws pixel art from a short JavaScript function instead of
+simulating particles. `Layer` is a `kind`-discriminated union: `"emitter"` (every
+layer before v14) and `"code"`. The 8-layer cap counts both kinds.
+
+```jsonc
+{
+  "id": "glyph",
+  "name": "glyph",
+  "kind": "code",
+  "enabled": true,
+  "blend": "add",            // the same blend enum as emitter layers
+  "tintParam": null,         // optional; binds like an emitter layer's (E32/E34)
+  "opacityParam": null,      // optional; binds like an emitter layer's (E32/E34)
+  "offset": { "x": 0, "y": 0 },   // buffer centre relative to the emitter origin; default {0, 0}
+  "source": "function draw(p, t, ctx) { p.clear(); p.disc(0, 0, 6, 5, 1); }",
+  "width": 64,               // integer 1..256, default 64
+  "height": 64,              // integer 1..256, default 64
+  "scale": 4                 // integer 1..16, default 4: each cell renders as scale x scale pixels
+}
+```
+
+Limits (single source: `CODE_LAYER_LIMITS` in `packages/runtime/src/format/codeLayer.ts`):
+`source` is at most 65,536 characters; `width`/`height` integers in `[1, 256]`;
+`scale` an integer in `[1, 16]`; document `palette` 2 to 32 entries.
+
+**Emitter-only fields are rejected on a code layer** (error code
+`code-layer-emitter-field`, path `layers[i].<field>`): `texture`, `emission`, `shape`,
+`space`, `inheritVelocity`, `attractorInfluence`, `initial`, `overLifetime`,
+`limitVelocity`, `noise`, `wind`, `bySpeed`, `byEmitterSpeed`, `startColor`,
+`randomFlip`, `render`, `dissolve`, `collision`, `killZones`, `attractor`,
+`subEmitters`, `trail`. A code layer is never a valid sub-emitter target. A `kind`
+other than `"emitter"` or `"code"` is an error (code `bad-layer-kind`); an ABSENT
+`kind` is tolerated as `"emitter"` (the migration and the serializer always write
+it). `source` over the limit is code `code-source-too-long`.
+
+### The function contract
+
+`draw(p, t, ctx)` is plain JavaScript; the source must define a function named
+`draw`. It is pure in `t`: the same source, seed, `t`, params and palette give the
+same bytes.
+
+- `t` is normalized effect time, `effect.time / duration`, in `[0, 1)`. For a
+  non-looping effect, at `t >= 1` the function is not called and the buffer is
+  cleared.
+- `ctx` is `{ seconds, duration, seed, rand, params, palette, width, height, looping }`.
+  `seed` is the derived per-layer seed, `rand` is a fresh seeded PRNG on every call,
+  `params` are host param values, `palette` is the resolved ramp.
+- Coordinates: `(0, 0)` is the buffer centre, x right, y down; floats land on whole
+  cells. Looping is seamless when the motion has period 1 in `t`.
+- `p` is the drawing API (pixels, shapes, soft glows, `shade`, noise and easing
+  helpers); colours are palette indices or an RGBA number.
+
+The sandbox, budgets and the full drawing API are specified in
+`docs/superpowers/specs/2026-11-29-code-layer-design.md`, not here: the file format
+carries only the source text.
+
+### Document `palette`
+
+`palette?: string[]` on the document root: 2 to 32 entries, each `#rrggbb`
+(case-insensitive), ordered dark to bright. When absent, `resolvePalette(doc)`
+returns the built-in 8-step `DEFAULT_PALETTE`:
+`#140c1c #442434 #854c30 #d04648 #d27d2c #dad45e #deeed6 #ffffff`. Any other shape
+(not an array, fewer than 2 or more than 32 entries, an entry that is not
+`#rrggbb`) is an error at `palette`.
+
+### Migration and runtimes without code support
+
+The v13 to v14 migration adds `kind: "emitter"` to every layer (spread-defaults-first,
+so a present value is never clobbered) and changes nothing else; `palette` stays
+absent. A migrated v13 document simulates byte-identically (inertness test:
+`codelayer-schema.test.ts`). E11 now begins refusing `schemaVersion 15`.
+
+A runtime or adapter that does not implement code layers must **skip** every
+`kind: "code"` layer and emit a **warning**; it must not fail the document and must
+keep the layer in any re-serialized output (unknown or unsupported content is
+preserved, never dropped).
 
 ## Determinism contract
 
