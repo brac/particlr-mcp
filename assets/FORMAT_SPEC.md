@@ -49,14 +49,14 @@ Schema-first is law (see CLAUDE.md "What not to do"): no editor control or runti
   shapes are untouched. `0` is honored EXACTLY by the sampler's `=== 0` short-circuit
   (build from the authored points, the pre-CURVES code path), so a migrated v11
   document produces a byte-identical PRNG stream, pool state, stateHash, frames, and
-  render as v11 — zero golden churn. E11 now begins refusing `schemaVersion 13`.
+  render as v11 — zero golden churn. E11 now begins refusing `schemaVersion 15`.
 - **v12 → v13 migration** injects `colorMode: "replace"` and `style: "ribbon"` into
   every **non-null** `trail` (spread-defaults-first, the v8 → v9 `trail.mode`
   precedent, so a forward-written value is never clobbered). A `null` trail is
   untouched. Both defaults are the pre-v13 behaviour, and the runtime treats an
   absent value the same way, so a migrated v12 document produces a byte-identical
   PRNG stream, pool state, stateHash, frames, and render as v12 — zero golden churn.
-  E11 now begins refusing `schemaVersion 14`.
+  E11 now begins refusing `schemaVersion 15`.
 - **v13 → v14 migration** adds `kind: "emitter"` to every layer (spread-defaults-first,
   so a forward-written value is never clobbered) and changes nothing else; the
   optional `palette` is left absent. A migrated v13 document is byte-identical in
@@ -942,6 +942,13 @@ layer before v14) and `"code"`. The 8-layer cap counts both kinds.
 Limits (single source: `CODE_LAYER_LIMITS` in `packages/runtime/src/format/codeLayer.ts`):
 `source` is at most 65,536 characters; `width`/`height` integers in `[1, 256]`;
 `scale` an integer in `[1, 16]`; document `palette` 2 to 32 entries.
+
+**Absent-default rule.** On disk a code layer may omit `offset`, `width`, `height`
+and `scale`; parse fills `offset: {0, 0}`, `width: 64`, `height: 64`, `scale: 4`
+(the E43/E46 absent-default precedent), so a parsed document always carries them.
+A present value outside its limit is still an error. Likewise an emitter layer may
+omit `kind` on disk; it is read as `"emitter"` (the JSON schema does not list `kind`
+as required for emitter layers; it is required on code layers).
 
 **Emitter-only fields are rejected on a code layer** (error code
 `code-layer-emitter-field`, path `layers[i].<field>`): `texture`, `emission`, `shape`,

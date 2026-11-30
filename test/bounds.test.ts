@@ -9,6 +9,7 @@
 import { describe, it, expect } from "vitest";
 import { z } from "zod";
 import { deflateSync } from "node:zlib";
+import { createHash } from "node:crypto";
 import {
   renderEffect,
   MAX_FRAMES,
@@ -204,10 +205,14 @@ describe("determinism is untouched by the bounds", () => {
     const b = renderEffect(doc(), opts);
     expect(a.renderHash).toBe(b.renderHash);
     expect(Buffer.from(a.frames[0]!.rgba).equals(Buffer.from(b.frames[0]!.rgba))).toBe(true);
-    // Pinned pre-fix value: the bounds must not move any valid render.
-    // renderHash folds in serializeParticle(doc), so the v13 schemaVersion stamp
-    // moves it (the rgba equality above is the pixel check).
-    expect(a.renderHash).toBe("8039ccc0");
+    // The bounds must not move any valid render. The pixels are pinned directly: this
+    // sha256 of frames[0].rgba was measured identical at base bcc59c7 (schema 13) and
+    // at schema 14. renderHash also folds in serializeParticle(doc), so the schema 14
+    // stamp moved it from 8039ccc0 to d349d5e1 with no pixel change.
+    expect(createHash("sha256").update(Buffer.from(a.frames[0]!.rgba)).digest("hex")).toBe(
+      "a915548964d4e7c5e69d49a1b702ba87295a6be4fd96cc362ec3a59aa0ded909",
+    );
+    expect(a.renderHash).toBe("d349d5e1");
   });
 
   it("an in-budget simulate keeps its statehash", () => {
