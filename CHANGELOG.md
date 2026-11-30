@@ -1,6 +1,11 @@
 # Changelog — @particlr/mcp
 
-## Unreleased
+## 0.4.0 — prepared 2026-11-29 (not yet published)
+
+### Changed
+
+- Depends on `@particlr/runtime@^0.10.0` (schemaVersion 14, code layers).
+- `render_effect` and `simulate_effect` skip code layers with a warning.
 
 ### Fixed
 
