@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 13,
+  "schemaVersion": 14,
   "meta": {
     "name": "Dust puff",
     "createdWith": "particlr@0.x",
@@ -13,6 +13,7 @@
     {
       "id": "puff",
       "name": "puff",
+      "kind": "emitter",
       "enabled": true,
       "blend": "normal",
       "texture": {
@@ -170,6 +171,7 @@
     {
       "id": "grit",
       "name": "grit",
+      "kind": "emitter",
       "enabled": true,
       "blend": "normal",
       "texture": {

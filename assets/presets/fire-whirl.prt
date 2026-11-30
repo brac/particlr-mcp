@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 13,
+  "schemaVersion": 14,
   "meta": {
     "name": "Fire whirl",
     "createdWith": "particlr@0.x",
@@ -13,6 +13,7 @@
     {
       "id": "heat",
       "name": "heat",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {
@@ -141,6 +142,7 @@
     {
       "id": "flames",
       "name": "flames",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {
@@ -340,6 +342,7 @@
     {
       "id": "core",
       "name": "core",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {
@@ -491,6 +494,7 @@
     {
       "id": "embers",
       "name": "embers",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {

@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 13,
+  "schemaVersion": 14,
   "meta": {
     "name": "Laser impact",
     "createdWith": "particlr@0.x",
@@ -13,6 +13,7 @@
     {
       "id": "flash",
       "name": "flash",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {
@@ -141,6 +142,7 @@
     {
       "id": "plasma",
       "name": "plasma",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {
@@ -296,6 +298,7 @@
     {
       "id": "scorch-smoke",
       "name": "scorch-smoke",
+      "kind": "emitter",
       "enabled": true,
       "blend": "normal",
       "texture": {

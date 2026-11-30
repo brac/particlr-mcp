@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 13,
+  "schemaVersion": 14,
   "meta": {
     "name": "Dissolving smoke",
     "createdWith": "particlr@0.x",
@@ -13,6 +13,7 @@
     {
       "id": "dissolving",
       "name": "dissolving",
+      "kind": "emitter",
       "enabled": true,
       "blend": "normal",
       "texture": {
@@ -173,6 +174,7 @@
     {
       "id": "reference",
       "name": "reference",
+      "kind": "emitter",
       "enabled": true,
       "blend": "normal",
       "texture": {

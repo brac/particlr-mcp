@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 13,
+  "schemaVersion": 14,
   "meta": {
     "name": "Hit spark star",
     "createdWith": "particlr@0.x",
@@ -13,6 +13,7 @@
     {
       "id": "flash",
       "name": "flash",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {
@@ -141,6 +142,7 @@
     {
       "id": "spikes",
       "name": "spikes",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {
@@ -309,6 +311,7 @@
     {
       "id": "core",
       "name": "core",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {
@@ -436,6 +439,7 @@
     {
       "id": "debris",
       "name": "debris",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {

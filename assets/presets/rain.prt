@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 13,
+  "schemaVersion": 14,
   "meta": {
     "name": "Rain",
     "createdWith": "particlr@0.x",
@@ -13,6 +13,7 @@
     {
       "id": "rain",
       "name": "rain",
+      "kind": "emitter",
       "enabled": true,
       "blend": "normal",
       "texture": {
@@ -137,6 +138,7 @@
     {
       "id": "rain-far",
       "name": "rain-far",
+      "kind": "emitter",
       "enabled": true,
       "blend": "normal",
       "texture": {

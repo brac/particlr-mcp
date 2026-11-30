@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 13,
+  "schemaVersion": 14,
   "meta": {
     "name": "Ember field",
     "createdWith": "particlr@0.x",
@@ -31,6 +31,7 @@
     {
       "id": "embers",
       "name": "embers",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {
@@ -195,6 +196,7 @@
     {
       "id": "heat-glow",
       "name": "heat-glow",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {

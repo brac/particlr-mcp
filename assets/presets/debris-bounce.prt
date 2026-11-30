@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 13,
+  "schemaVersion": 14,
   "meta": {
     "name": "Debris bounce",
     "createdWith": "particlr@0.x",
@@ -13,6 +13,7 @@
     {
       "id": "debris",
       "name": "debris",
+      "kind": "emitter",
       "enabled": true,
       "blend": "normal",
       "texture": {
@@ -167,6 +168,7 @@
     {
       "id": "dust",
       "name": "dust",
+      "kind": "emitter",
       "enabled": true,
       "blend": "normal",
       "texture": {
@@ -305,6 +307,7 @@
     {
       "id": "dust-pop",
       "name": "dust-pop",
+      "kind": "emitter",
       "enabled": true,
       "blend": "normal",
       "texture": {

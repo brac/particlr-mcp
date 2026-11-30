@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 13,
+  "schemaVersion": 14,
   "meta": {
     "name": "Lightning strike",
     "createdWith": "particlr@0.x",
@@ -13,6 +13,7 @@
     {
       "id": "flash",
       "name": "flash",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {
@@ -140,6 +141,7 @@
     {
       "id": "bolt",
       "name": "bolt",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {
@@ -315,6 +317,7 @@
     {
       "id": "core",
       "name": "core",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {
@@ -503,6 +506,7 @@
     {
       "id": "forks",
       "name": "forks",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {

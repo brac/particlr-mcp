@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 13,
+  "schemaVersion": 14,
   "meta": {
     "name": "Goo splatter",
     "createdWith": "particlr@0.x",
@@ -13,6 +13,7 @@
     {
       "id": "blobs",
       "name": "blobs",
+      "kind": "emitter",
       "enabled": true,
       "blend": "normal",
       "texture": {
@@ -170,6 +171,7 @@
     {
       "id": "drips",
       "name": "drips",
+      "kind": "emitter",
       "enabled": true,
       "blend": "normal",
       "texture": {
@@ -298,6 +300,7 @@
     {
       "id": "flash",
       "name": "flash",
+      "kind": "emitter",
       "enabled": true,
       "blend": "normal",
       "texture": {
@@ -413,6 +416,7 @@
     {
       "id": "mist",
       "name": "mist",
+      "kind": "emitter",
       "enabled": true,
       "blend": "normal",
       "texture": {

@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 13,
+  "schemaVersion": 14,
   "meta": {
     "name": "Comet",
     "createdWith": "particlr@0.x",
@@ -13,6 +13,7 @@
     {
       "id": "head",
       "name": "head",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {
@@ -197,6 +198,7 @@
     {
       "id": "core-glow",
       "name": "core-glow",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {
@@ -330,6 +332,7 @@
     {
       "id": "sparkle-dust",
       "name": "sparkle-dust",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {

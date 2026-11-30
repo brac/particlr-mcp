@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 13,
+  "schemaVersion": 14,
   "meta": {
     "name": "Ember shatter",
     "createdWith": "particlr@0.x",
@@ -13,6 +13,7 @@
     {
       "id": "ember",
       "name": "ember",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {
@@ -175,6 +176,7 @@
     {
       "id": "shatter",
       "name": "shatter",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {

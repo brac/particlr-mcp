@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 13,
+  "schemaVersion": 14,
   "meta": {
     "name": "Portal",
     "createdWith": "particlr@0.x",
@@ -13,6 +13,7 @@
     {
       "id": "ring",
       "name": "ring",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {
@@ -145,6 +146,7 @@
     {
       "id": "pull",
       "name": "pull",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {
@@ -287,6 +289,7 @@
     {
       "id": "core-glow",
       "name": "core-glow",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {

@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 13,
+  "schemaVersion": 14,
   "meta": {
     "name": "Arc weld",
     "createdWith": "particlr@0.x",
@@ -13,6 +13,7 @@
     {
       "id": "glow",
       "name": "glow",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {
@@ -172,6 +173,7 @@
     {
       "id": "seam",
       "name": "seam",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {
@@ -326,6 +328,7 @@
     {
       "id": "arc",
       "name": "arc",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {
@@ -503,6 +506,7 @@
     {
       "id": "scatter",
       "name": "scatter",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {

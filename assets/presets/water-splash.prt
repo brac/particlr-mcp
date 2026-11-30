@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 13,
+  "schemaVersion": 14,
   "meta": {
     "name": "Water splash",
     "createdWith": "particlr@0.x",
@@ -13,6 +13,7 @@
     {
       "id": "crown",
       "name": "crown",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {
@@ -156,6 +157,7 @@
     {
       "id": "droplets",
       "name": "droplets",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {
@@ -304,6 +306,7 @@
     {
       "id": "ripples",
       "name": "ripples",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {
@@ -430,6 +433,7 @@
     {
       "id": "pool",
       "name": "pool",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {

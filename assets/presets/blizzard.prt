@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 13,
+  "schemaVersion": 14,
   "meta": {
     "name": "Blizzard",
     "createdWith": "particlr@0.x",
@@ -13,6 +13,7 @@
     {
       "id": "flakes-fast",
       "name": "flakes-fast",
+      "kind": "emitter",
       "enabled": true,
       "blend": "normal",
       "texture": {
@@ -150,6 +151,7 @@
     {
       "id": "flakes-near",
       "name": "flakes-near",
+      "kind": "emitter",
       "enabled": true,
       "blend": "normal",
       "texture": {
@@ -299,6 +301,7 @@
     {
       "id": "gust-haze",
       "name": "gust-haze",
+      "kind": "emitter",
       "enabled": true,
       "blend": "normal",
       "texture": {

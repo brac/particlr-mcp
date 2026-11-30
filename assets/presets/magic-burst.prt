@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 13,
+  "schemaVersion": 14,
   "meta": {
     "name": "Magic burst",
     "createdWith": "particlr@0.x",
@@ -24,6 +24,7 @@
     {
       "id": "glow",
       "name": "glow",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {
@@ -157,6 +158,7 @@
     {
       "id": "swirl",
       "name": "swirl",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {
@@ -312,6 +314,7 @@
     {
       "id": "motes",
       "name": "motes",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {
@@ -441,6 +444,7 @@
     {
       "id": "flash",
       "name": "flash",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {

@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 13,
+  "schemaVersion": 14,
   "meta": {
     "name": "Shockwave ring",
     "createdWith": "particlr@0.x",
@@ -13,6 +13,7 @@
     {
       "id": "annulus-haze",
       "name": "annulus-haze",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {
@@ -151,6 +152,7 @@
     {
       "id": "ring",
       "name": "ring",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {
@@ -326,6 +328,7 @@
     {
       "id": "pulse-flash",
       "name": "pulse-flash",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {

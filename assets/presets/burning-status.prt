@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 13,
+  "schemaVersion": 14,
   "meta": {
     "name": "Burning status",
     "createdWith": "particlr@0.x",
@@ -13,6 +13,7 @@
     {
       "id": "glow",
       "name": "glow",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {
@@ -145,6 +146,7 @@
     {
       "id": "flames",
       "name": "flames",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {
@@ -320,6 +322,7 @@
     {
       "id": "embers",
       "name": "embers",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {
@@ -468,6 +471,7 @@
     {
       "id": "smoke",
       "name": "smoke",
+      "kind": "emitter",
       "enabled": true,
       "blend": "normal",
       "texture": {

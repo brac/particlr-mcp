@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 13,
+  "schemaVersion": 14,
   "meta": {
     "name": "Smoke",
     "createdWith": "particlr@0.x",
@@ -13,6 +13,7 @@
     {
       "id": "smoke-core",
       "name": "smoke-core",
+      "kind": "emitter",
       "enabled": true,
       "blend": "normal",
       "texture": {
@@ -160,6 +161,7 @@
     {
       "id": "smoke",
       "name": "smoke",
+      "kind": "emitter",
       "enabled": true,
       "blend": "normal",
       "texture": {

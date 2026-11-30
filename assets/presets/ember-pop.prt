@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 13,
+  "schemaVersion": 14,
   "meta": {
     "name": "Ember pop",
     "createdWith": "particlr@0.x",
@@ -13,6 +13,7 @@
     {
       "id": "rocket",
       "name": "rocket",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {
@@ -221,6 +222,7 @@
     {
       "id": "pop",
       "name": "pop",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {
@@ -361,6 +363,7 @@
     {
       "id": "flash",
       "name": "flash",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {

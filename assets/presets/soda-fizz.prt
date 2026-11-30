@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 13,
+  "schemaVersion": 14,
   "meta": {
     "name": "Soda fizz",
     "createdWith": "particlr@0.x",
@@ -13,6 +13,7 @@
     {
       "id": "bubbles",
       "name": "bubbles",
+      "kind": "emitter",
       "enabled": true,
       "blend": "screen",
       "texture": {
@@ -177,6 +178,7 @@
     {
       "id": "pop",
       "name": "pop",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {
@@ -299,6 +301,7 @@
     {
       "id": "micro-fizz",
       "name": "micro-fizz",
+      "kind": "emitter",
       "enabled": true,
       "blend": "screen",
       "texture": {

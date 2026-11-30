@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 13,
+  "schemaVersion": 14,
   "meta": {
     "name": "Geyser",
     "createdWith": "particlr@0.x",
@@ -13,6 +13,7 @@
     {
       "id": "rumble-puff",
       "name": "rumble-puff",
+      "kind": "emitter",
       "enabled": true,
       "blend": "normal",
       "texture": {
@@ -159,6 +160,7 @@
     {
       "id": "flash",
       "name": "flash",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {
@@ -287,6 +289,7 @@
     {
       "id": "column",
       "name": "column",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {
@@ -415,6 +418,7 @@
     {
       "id": "droplets",
       "name": "droplets",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {
@@ -543,6 +547,7 @@
     {
       "id": "mist",
       "name": "mist",
+      "kind": "emitter",
       "enabled": true,
       "blend": "normal",
       "texture": {

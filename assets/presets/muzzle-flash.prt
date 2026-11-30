@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 13,
+  "schemaVersion": 14,
   "meta": {
     "name": "Muzzle flash",
     "createdWith": "particlr@0.x",
@@ -13,6 +13,7 @@
     {
       "id": "flash",
       "name": "flash",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {
@@ -141,6 +142,7 @@
     {
       "id": "glow",
       "name": "glow",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {
@@ -269,6 +271,7 @@
     {
       "id": "tongue",
       "name": "tongue",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {
@@ -424,6 +427,7 @@
     {
       "id": "smoke-wisp",
       "name": "smoke-wisp",
+      "kind": "emitter",
       "enabled": true,
       "blend": "normal",
       "texture": {

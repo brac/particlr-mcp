@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 13,
+  "schemaVersion": 14,
   "meta": {
     "name": "Varied embers",
     "createdWith": "particlr@0.x",
@@ -13,6 +13,7 @@
     {
       "id": "embers",
       "name": "embers",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {
@@ -183,6 +184,7 @@
     {
       "id": "warmth",
       "name": "warmth",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {

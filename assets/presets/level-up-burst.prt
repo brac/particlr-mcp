@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 13,
+  "schemaVersion": 14,
   "meta": {
     "name": "Level up burst",
     "createdWith": "particlr@0.x",
@@ -13,6 +13,7 @@
     {
       "id": "flash",
       "name": "flash",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {
@@ -141,6 +142,7 @@
     {
       "id": "ring",
       "name": "ring",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {
@@ -272,6 +274,7 @@
     {
       "id": "column",
       "name": "column",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {
@@ -406,6 +409,7 @@
     {
       "id": "motes",
       "name": "motes",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {

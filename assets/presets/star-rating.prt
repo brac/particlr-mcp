@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 13,
+  "schemaVersion": 14,
   "meta": {
     "name": "Star rating",
     "createdWith": "particlr@0.x",
@@ -13,6 +13,7 @@
     {
       "id": "stars",
       "name": "stars",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {
@@ -190,6 +191,7 @@
     {
       "id": "burst",
       "name": "burst",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {
@@ -350,6 +352,7 @@
     {
       "id": "glint",
       "name": "glint",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {
@@ -476,6 +479,7 @@
     {
       "id": "shimmer",
       "name": "shimmer",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {

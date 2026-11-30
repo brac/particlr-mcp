@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 13,
+  "schemaVersion": 14,
   "meta": {
     "name": "Poison cloud",
     "createdWith": "particlr@0.x",
@@ -13,6 +13,7 @@
     {
       "id": "haze",
       "name": "haze",
+      "kind": "emitter",
       "enabled": true,
       "blend": "normal",
       "texture": {
@@ -167,6 +168,7 @@
     {
       "id": "murk",
       "name": "murk",
+      "kind": "emitter",
       "enabled": true,
       "blend": "multiply",
       "texture": {
@@ -308,6 +310,7 @@
     {
       "id": "bubbles",
       "name": "bubbles",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {
@@ -461,6 +464,7 @@
     {
       "id": "pops",
       "name": "pops",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {

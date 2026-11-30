@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 13,
+  "schemaVersion": 14,
   "meta": {
     "name": "Falling leaves",
     "createdWith": "particlr@0.x",
@@ -13,6 +13,7 @@
     {
       "id": "leaves",
       "name": "leaves",
+      "kind": "emitter",
       "enabled": true,
       "blend": "normal",
       "texture": {
@@ -215,6 +216,7 @@
     {
       "id": "leaves-far",
       "name": "leaves-far",
+      "kind": "emitter",
       "enabled": true,
       "blend": "normal",
       "texture": {

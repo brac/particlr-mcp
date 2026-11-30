@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 13,
+  "schemaVersion": 14,
   "meta": {
     "name": "Starfield",
     "createdWith": "particlr@0.x",
@@ -13,6 +13,7 @@
     {
       "id": "stars-near",
       "name": "stars-near",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {
@@ -145,6 +146,7 @@
     {
       "id": "stars-mid",
       "name": "stars-mid",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {
@@ -272,6 +274,7 @@
     {
       "id": "stars-far",
       "name": "stars-far",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {
@@ -421,6 +424,7 @@
     {
       "id": "shooting-star",
       "name": "shooting-star",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {

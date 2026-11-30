@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 13,
+  "schemaVersion": 14,
   "meta": {
     "name": "Fog bank",
     "createdWith": "particlr@0.x",
@@ -13,6 +13,7 @@
     {
       "id": "fog-near",
       "name": "fog-near",
+      "kind": "emitter",
       "enabled": true,
       "blend": "normal",
       "texture": {
@@ -152,6 +153,7 @@
     {
       "id": "fog-far",
       "name": "fog-far",
+      "kind": "emitter",
       "enabled": true,
       "blend": "normal",
       "texture": {
@@ -278,6 +280,7 @@
     {
       "id": "wisps",
       "name": "wisps",
+      "kind": "emitter",
       "enabled": true,
       "blend": "normal",
       "texture": {

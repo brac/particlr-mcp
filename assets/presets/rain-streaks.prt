@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 13,
+  "schemaVersion": 14,
   "meta": {
     "name": "Rain streaks",
     "createdWith": "particlr@0.x",
@@ -13,6 +13,7 @@
     {
       "id": "streaks-far",
       "name": "streaks-far",
+      "kind": "emitter",
       "enabled": true,
       "blend": "normal",
       "texture": {
@@ -154,6 +155,7 @@
     {
       "id": "streaks",
       "name": "streaks",
+      "kind": "emitter",
       "enabled": true,
       "blend": "normal",
       "texture": {
@@ -308,6 +310,7 @@
     {
       "id": "splash",
       "name": "splash",
+      "kind": "emitter",
       "enabled": true,
       "blend": "normal",
       "texture": {

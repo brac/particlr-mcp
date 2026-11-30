@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 13,
+  "schemaVersion": 14,
   "meta": {
     "name": "Cherry blossom",
     "createdWith": "particlr@0.x",
@@ -13,6 +13,7 @@
     {
       "id": "petals-far",
       "name": "petals-far",
+      "kind": "emitter",
       "enabled": true,
       "blend": "normal",
       "texture": {
@@ -221,6 +222,7 @@
     {
       "id": "petals",
       "name": "petals",
+      "kind": "emitter",
       "enabled": true,
       "blend": "normal",
       "texture": {

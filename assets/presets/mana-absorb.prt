@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 13,
+  "schemaVersion": 14,
   "meta": {
     "name": "Mana absorb",
     "createdWith": "particlr@0.x",
@@ -13,6 +13,7 @@
     {
       "id": "motes",
       "name": "motes",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {
@@ -207,6 +208,7 @@
     {
       "id": "pop",
       "name": "pop",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {
@@ -328,6 +330,7 @@
     {
       "id": "ring",
       "name": "ring",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {
@@ -451,6 +454,7 @@
     {
       "id": "core",
       "name": "core",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {

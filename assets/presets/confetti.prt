@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 13,
+  "schemaVersion": 14,
   "meta": {
     "name": "Confetti",
     "createdWith": "particlr@0.x",
@@ -13,6 +13,7 @@
     {
       "id": "c1",
       "name": "c1",
+      "kind": "emitter",
       "enabled": true,
       "blend": "normal",
       "texture": {
@@ -186,6 +187,7 @@
     {
       "id": "c2",
       "name": "c2",
+      "kind": "emitter",
       "enabled": true,
       "blend": "normal",
       "texture": {
@@ -359,6 +361,7 @@
     {
       "id": "c3",
       "name": "c3",
+      "kind": "emitter",
       "enabled": true,
       "blend": "normal",
       "texture": {
@@ -532,6 +535,7 @@
     {
       "id": "c4",
       "name": "c4",
+      "kind": "emitter",
       "enabled": true,
       "blend": "normal",
       "texture": {
@@ -705,6 +709,7 @@
     {
       "id": "pop-flash",
       "name": "pop-flash",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {

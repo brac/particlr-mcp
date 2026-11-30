@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 13,
+  "schemaVersion": 14,
   "meta": {
     "name": "Sparks",
     "createdWith": "particlr@0.x",
@@ -13,6 +13,7 @@
     {
       "id": "sparks",
       "name": "sparks",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {
@@ -184,6 +185,7 @@
     {
       "id": "haze",
       "name": "haze",
+      "kind": "emitter",
       "enabled": true,
       "blend": "normal",
       "texture": {
@@ -322,6 +324,7 @@
     {
       "id": "flash",
       "name": "flash",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {

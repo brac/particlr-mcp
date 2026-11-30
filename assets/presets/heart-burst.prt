@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 13,
+  "schemaVersion": 14,
   "meta": {
     "name": "Heart burst",
     "createdWith": "particlr@0.x",
@@ -13,6 +13,7 @@
     {
       "id": "heart",
       "name": "heart",
+      "kind": "emitter",
       "enabled": true,
       "blend": "add",
       "texture": {
