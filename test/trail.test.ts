@@ -17,6 +17,7 @@ import { blendFn } from "../src/raster/blend.js";
 import { renderEffect } from "../src/raster/render.js";
 import { fnv1aBytes } from "../src/raster/fnv.js";
 import { trailFixtureDoc } from "./fixtures/rasterFixtures.js";
+import { isEmitterLayer } from "@particlr/runtime";
 
 /** A solid opaque-white 1x1 premultiplied texture: sampleBilinearPM returns
  * (1,1,1,1) for any uv, so the fragment reduces to the vertex color premultiplied
@@ -145,7 +146,7 @@ describe("trail pass integration — real fixtures produce coverage", () => {
   it("comet (perParticle) trail changes the frame vs the same doc without a trail", () => {
     const withTrail = trailFixtureDoc("comet");
     const noTrail = trailFixtureDoc("comet");
-    for (const l of noTrail.layers) l.trail = null; // strip trails only
+    for (const l of noTrail.layers) if (isEmitterLayer(l)) l.trail = null; // strip trails only
     const withHash = hashAt(withTrail, 0.5);
     const noHash = hashAt(noTrail, 0.5);
     expect(withHash).not.toBe(noHash);
@@ -157,7 +158,7 @@ describe("trail pass integration — real fixtures produce coverage", () => {
   it("plasma-arc (connect) trail changes the frame vs the same doc without a trail", () => {
     const withTrail = trailFixtureDoc("plasma-arc");
     const noTrail = trailFixtureDoc("plasma-arc");
-    for (const l of noTrail.layers) l.trail = null;
+    for (const l of noTrail.layers) if (isEmitterLayer(l)) l.trail = null;
     expect(hashAt(withTrail, 0.5)).not.toBe(hashAt(noTrail, 0.5));
   });
 

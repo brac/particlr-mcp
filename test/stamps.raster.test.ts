@@ -56,7 +56,7 @@ function stampsOf(doc: ParticleDoc): { x: number; y: number; a: number }[] {
   const ls = fx.layers[0]!;
   const buf = makeRenderBuffers(ls.pool.capacity);
   computeRenderState(ls, buf);
-  const g = makeTrailGeometryFor(doc.layers[0]!.trail!, ls.pool.capacity);
+  const g = makeTrailGeometryFor(ls.layer.trail!, ls.pool.capacity);
   computeTrailGeometry(ls, buf, g);
   const out: { x: number; y: number; a: number }[] = [];
   for (let s = 0; s < g.vertexCount / 4; s++) {

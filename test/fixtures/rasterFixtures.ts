@@ -7,7 +7,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
-import { parseParticle, type ParticleDoc, type Layer, type BlendMode, type BuiltinTextureId } from "@particlr/runtime";
+import { parseParticle, isEmitterLayer, type ParticleDoc, type EmitterLayer, type BlendMode, type BuiltinTextureId } from "@particlr/runtime";
 import { encodePng } from "../../src/png/encode.js";
 import type { RenderOptions } from "../../src/raster/render.js";
 
@@ -35,9 +35,11 @@ export function trailFixtureDoc(name: "comet" | "plasma-arc"): ParticleDoc {
 /** A clean single-sprite doc: one point-emitted particle at the origin, flat
  * size 80, flat opaque white, 2 s life, non-looping. Callers mutate the returned
  * layer via `mutate`. */
-export function singleSprite(mutate: (layer: Layer, doc: ParticleDoc) => void): ParticleDoc {
+export function singleSprite(mutate: (layer: EmitterLayer, doc: ParticleDoc) => void): ParticleDoc {
   const doc = presetDoc("explosion");
-  const layer = structuredClone(doc.layers[0]!); // "flash" — a point/burst-1 layer
+  const first = doc.layers[0]!;
+  if (!isEmitterLayer(first)) throw new Error("fixture preset explosion: layer 0 is not an emitter layer");
+  const layer = structuredClone(first); // "flash" — a point/burst-1 layer
   layer.blend = "normal";
   layer.texture = { ref: "circle-soft", frames: null };
   layer.emission.bursts = [{ time: 0, count: 1, spread: 0, cycles: 1, interval: 0, probability: 1 }];
@@ -62,7 +64,7 @@ export function singleSprite(mutate: (layer: Layer, doc: ParticleDoc) => void): 
   layer.randomFlip = null;
   const out: ParticleDoc = { ...structuredClone(doc), duration: 2, looping: false, layers: [layer] };
   delete out.textures;
-  mutate(out.layers[0]!, out);
+  mutate(layer, out); // out.layers[0] IS `layer`
   return out;
 }
 

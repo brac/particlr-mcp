@@ -11,6 +11,7 @@
 import {
   Effect,
   computeRenderState,
+  isEmitterLayer,
   makeRenderBuffers,
   makeTrailGeometryFor,
   serializeParticle,
@@ -114,8 +115,11 @@ interface LayerCtx {
   trailMode: TrailMode | null;
 }
 
-function buildLayerCtxs(doc: ParticleDoc, warnings: string[]): LayerCtx[] {
+/** One entry per document layer, index-aligned with `fx.layers`; a code layer
+ * (schemaVersion 14) gets `null` and every per-layer pass skips it. */
+function buildLayerCtxs(doc: ParticleDoc, warnings: string[]): (LayerCtx | null)[] {
   return doc.layers.map((layer) => {
+    if (!isEmitterLayer(layer)) return null;
     const resolved = prepareTexture(layer.texture.ref, doc); // throws RenderError on unsupported embedded
     if (resolved.warning) warnings.push(resolved.warning);
     const fb = layer.texture.frames;
@@ -284,7 +288,7 @@ function quadFor(ctx: LayerCtx, ls: import("@particlr/runtime").LayerSim, j: num
 function scanBounds(
   doc: ParticleDoc,
   seed: number,
-  ctxs: LayerCtx[],
+  ctxs: (LayerCtx | null)[],
   indices: number[],
 ): { minX: number; minY: number; maxX: number; maxY: number } | null {
   const targets = Array.from(new Set(indices)).sort((a, b) => a - b);
@@ -301,8 +305,8 @@ function scanBounds(
       step++;
     }
     fx.layers.forEach((ls, li) => {
-      const ctx = ctxs[li]!;
-      if (!ls.layer.enabled) return;
+      const ctx = ctxs[li];
+      if (!ctx || !ls.layer.enabled) return;
       const count = ls.count;
       if (count === 0) return;
       computeRenderState(ls, ctx.buffers);
@@ -324,7 +328,7 @@ function computeViewport(
   opts: RenderOptions,
   doc: ParticleDoc,
   seed: number,
-  ctxs: LayerCtx[],
+  ctxs: (LayerCtx | null)[],
   indices: number[],
   frameW: number,
   frameH: number,
@@ -360,11 +364,11 @@ function computeViewport(
 }
 
 /** Rasterize one frame at (W×H) with the given viewport into straight RGBA8. */
-function renderOneFrame(fx: Effect, ctxs: LayerCtx[], vp: Viewport, W: number, H: number, bg: Background): Uint8Array {
+function renderOneFrame(fx: Effect, ctxs: (LayerCtx | null)[], vp: Viewport, W: number, H: number, bg: Background): Uint8Array {
   const fb = new Framebuffer(W, H, bg);
   fx.layers.forEach((ls, li) => {
-    const ctx = ctxs[li]!;
-    if (!ls.layer.enabled) return;
+    const ctx = ctxs[li];
+    if (!ctx || !ls.layer.enabled) return;
     const count = ls.count;
     if (count === 0) return;
     computeRenderState(ls, ctx.buffers);
