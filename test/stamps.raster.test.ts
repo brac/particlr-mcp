@@ -11,6 +11,7 @@ import {
   makeRenderBuffers,
   makeTrailGeometryFor,
   computeTrailGeometry,
+  type LayerSim,
   type ParticleDoc,
   type TrailConfig,
 } from "@particlr/runtime";
@@ -53,7 +54,7 @@ function stampDoc(style: "stamps" | "ribbon"): ParticleDoc {
 function stampsOf(doc: ParticleDoc): { x: number; y: number; a: number }[] {
   const fx = new Effect(doc, { seed: 1 });
   for (let i = 0; i < Math.round(T * 60); i++) fx.step(1 / 60);
-  const ls = fx.layers[0]!;
+  const ls = fx.layers[0] as LayerSim;
   const buf = makeRenderBuffers(ls.pool.capacity);
   computeRenderState(ls, buf);
   const g = makeTrailGeometryFor(ls.layer.trail!, ls.pool.capacity);

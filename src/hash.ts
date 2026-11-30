@@ -53,6 +53,7 @@ export function hashEffect(effect: Effect): string {
   let h = FNV_OFFSET;
   h = foldF64(h, effect.time);
   for (const layer of effect.layers) {
+    if (layer.kind === "code") continue; // code layers (v14) hold no particles
     const count = layer.count;
     h = foldI32(h, count);
     const pool = layer.pool;

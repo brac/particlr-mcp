@@ -121,7 +121,7 @@ export function handleSimulate(args: {
 
   const fx = new Effect(doc, { seed });
   const nLayers = fx.layers.length;
-  const capacity = fx.layers.map((ls) => ls.pool.capacity);
+  const capacity = fx.layers.map((ls) => (ls.kind === "code" ? 0 : ls.pool.capacity));
   const peakLive = new Array<number>(nLayers).fill(0);
   const samples: { t: number; count: number }[][] = fx.layers.map(() => []);
 
@@ -133,6 +133,7 @@ export function handleSimulate(args: {
 
   const observe = (): void => {
     fx.layers.forEach((ls, i) => {
+      if (ls.kind === "code") return; // code layers (v14) hold no particles
       const c = ls.count;
       if (c > peakLive[i]!) peakLive[i] = c;
       const { x, y } = ls.pool;
@@ -159,7 +160,7 @@ export function handleSimulate(args: {
   const recordSamples = (elapsed: number, nextSample: { v: number }): void => {
     while (nextSample.v <= elapsed + EPS && nextSample.v <= duration + EPS) {
       const t = Number(nextSample.v.toFixed(6));
-      fx.layers.forEach((ls, i) => samples[i]!.push({ t, count: ls.count }));
+      fx.layers.forEach((ls, i) => samples[i]!.push({ t, count: ls.kind === "code" ? 0 : ls.count }));
       nextSample.v += sampleInterval;
     }
   };

@@ -306,7 +306,7 @@ function scanBounds(
     }
     fx.layers.forEach((ls, li) => {
       const ctx = ctxs[li];
-      if (!ctx || !ls.layer.enabled) return;
+      if (!ctx || ls.kind === "code" || !ls.layer.enabled) return;
       const count = ls.count;
       if (count === 0) return;
       computeRenderState(ls, ctx.buffers);
@@ -368,7 +368,7 @@ function renderOneFrame(fx: Effect, ctxs: (LayerCtx | null)[], vp: Viewport, W: 
   const fb = new Framebuffer(W, H, bg);
   fx.layers.forEach((ls, li) => {
     const ctx = ctxs[li];
-    if (!ctx || !ls.layer.enabled) return;
+    if (!ctx || ls.kind === "code" || !ls.layer.enabled) return;
     const count = ls.count;
     if (count === 0) return;
     computeRenderState(ls, ctx.buffers);
