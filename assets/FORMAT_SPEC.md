@@ -985,9 +985,16 @@ same bytes.
   indices to the drawing calls.
 - `ctx.params` carries **numeric host params only**; colour params do not reach a
   code layer.
-- `Math.random`, `Date`, `performance`, `crypto`, `Temporal`, timers and network
-  APIs are unavailable and throw a clear error on any use. Use `ctx.rand` for
-  randomness and `t` or `ctx.seconds` for time.
+- These names are unavailable and throw a clear error on any use (call, `new`
+  or property read): `Math.random`, `Date`, `performance`, `crypto`, `Temporal`;
+  `setTimeout`, `setInterval`, `queueMicrotask`; `fetch`, `XMLHttpRequest`,
+  `WebSocket`, `WebSocketStream`, `WebTransport`, `EventSource`;
+  `importScripts`, `indexedDB`; `Worker`, `SharedWorker`, `BroadcastChannel`.
+  Use `ctx.rand` for randomness and `t` or `ctx.seconds` for time. This is a
+  determinism rule, not a sandbox against a hostile author: escapes such as
+  `Function("return this")()` and indirect eval are not blocked at the source
+  level, and the worker's own lock-down of its global is what keeps them away
+  from the network, timers and storage.
 - The source is **re-evaluated on every frame**: top-level statements run again
   each render, so state set at the top level does not persist from one frame to
   the next.
