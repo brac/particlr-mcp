@@ -10,6 +10,7 @@
 // a dissolve-bearing doc renders its sprites unmodified.
 import {
   Effect,
+  codeLayerSkippedWarning,
   computeRenderState,
   isEmitterLayer,
   makeRenderBuffers,
@@ -119,7 +120,10 @@ interface LayerCtx {
  * (schemaVersion 14) gets `null` and every per-layer pass skips it. */
 function buildLayerCtxs(doc: ParticleDoc, warnings: string[]): (LayerCtx | null)[] {
   return doc.layers.map((layer) => {
-    if (!isEmitterLayer(layer)) return null;
+    if (!isEmitterLayer(layer)) {
+      warnings.push(codeLayerSkippedWarning(layer.name));
+      return null;
+    }
     const resolved = prepareTexture(layer.texture.ref, doc); // throws RenderError on unsupported embedded
     if (resolved.warning) warnings.push(resolved.warning);
     const fb = layer.texture.frames;

@@ -4,7 +4,7 @@
 // exact {seed, dt, steps} used so the run is reproducible. Zero rendering — the
 // cheap loop an agent runs many times. No Date / Math.random anywhere.
 import { z } from "zod";
-import { Effect, MAX_DT } from "@particlr/runtime";
+import { Effect, MAX_DT, codeLayerSkippedWarning } from "@particlr/runtime";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { parseDocOrError, structuredResult } from "./validate.js";
 import { resolveDocArg } from "./handles.js";
@@ -180,7 +180,8 @@ export function handleSimulate(args: {
   const layers = fx.layers.map((ls, i) => {
     const cap = capacity[i]!;
     const peak = peakLive[i]!;
-    const overBudget = peak >= cap;
+    if (ls.kind === "code") warnings.push(codeLayerSkippedWarning(ls.layer.name));
+    const overBudget = ls.kind !== "code" && peak >= cap;
     if (overBudget) {
       warnings.push(
         `Layer "${ls.layer.name}" hit its capacity of ${cap} (maxParticles) — emission was clipped. Raise maxParticles or lower the emission rate.`,

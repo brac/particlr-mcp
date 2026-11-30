@@ -1,0 +1,56 @@
+// Task 6 (phase 18): the CPU surfaces draw no code layer. A document with one
+// emitter and one code layer behaves exactly as the emitter-only document and
+// reports one warning naming the code layer. (`hash` stays silent: a hash is
+// not a render.)
+import { describe, it, expect } from "vitest";
+import { CODE_LAYER_LIMITS } from "@particlr/runtime";
+import { handleSimulate } from "../src/tools/simulate.js";
+import { handleRender } from "../src/tools/render.js";
+import { readPresetText } from "../src/assets.js";
+
+const base = JSON.parse(readPresetText("dust-puff")) as { layers: unknown[] };
+const emitterOnly = JSON.stringify(base);
+const withCode = JSON.stringify({
+  ...base,
+  layers: [
+    ...base.layers,
+    {
+      id: "code1",
+      name: "glow",
+      kind: "code",
+      enabled: true,
+      blend: "add",
+      offset: { x: 0, y: 0 },
+      source: "function draw(p, t, ctx) {}",
+      width: 8,
+      height: 8,
+      scale: CODE_LAYER_LIMITS.defaultScale,
+    },
+  ],
+});
+const WARNING = 'Code layer "glow" skipped: this renderer does not draw code layers yet.';
+
+describe("code layers on the MCP surfaces", () => {
+  it("simulate_effect: same emitter output, one warning naming the code layer", () => {
+    const a = handleSimulate({ doc: emitterOnly, seed: 9, duration: 1 }).structuredContent as any;
+    const b = handleSimulate({ doc: withCode, seed: 9, duration: 1 }).structuredContent as any;
+    expect(b.statehash).toBe(a.statehash);
+    expect(b.layers.slice(0, a.layers.length)).toEqual(a.layers);
+    expect(b.warnings.filter((w: string) => w.includes("glow"))).toEqual([WARNING]);
+    expect(a.warnings).not.toContain(WARNING);
+  });
+
+  it("render_effect: same pixels, one warning naming the code layer", () => {
+    const args = { seed: 9, frames: 2, width: 64, height: 64 };
+    const ra = handleRender({ doc: emitterOnly, ...args });
+    const rb = handleRender({ doc: withCode, ...args });
+    const a = ra.structuredContent as any;
+    const b = rb.structuredContent as any;
+    // renderHash covers the serialized doc, so compare the PNG pixels instead.
+    const png = (r: typeof ra) => r.content.filter((c) => c.type === "image").map((c: any) => c.data);
+    expect(png(rb).length).toBeGreaterThan(0);
+    expect(png(rb)).toEqual(png(ra));
+    expect(b.warnings.filter((w: string) => w.includes("glow"))).toEqual([WARNING]);
+    expect(a.warnings).not.toContain(WARNING);
+  });
+});
