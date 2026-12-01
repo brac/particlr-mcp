@@ -1062,7 +1062,10 @@ validator.
 `floor(frac(t) * frames)`; a one-shot shows `min(frames - 1, floor(t * frames))`
 while `t < 1` and nothing at `t >= 1` (as the editor preview draws nothing after a
 one-shot ends). `bakedFrameIndex(t, frames, looping)` in the runtime core returns
-that index, or `-1` for nothing.
+that index, or `-1` for nothing. The product `t * frames` gets `CODE_BAKE_FRAME_EPSILON`
+(`1e-9`, in `format/codeLayer.ts`) added before the floor, so an exact `k / frames`
+lands on frame `k` despite float error (`(15 / 22) * 22` is just under 15 in
+doubles); the index is then clamped to `[0, frames - 1]`.
 
 **Bake inputs.** Frame `k` is `draw(p, k / frames, ctx)` with: the layer's derived
 seed from the document `seed` (`deriveLayerSeed(seed, layerIndex)`, as an `Effect`
