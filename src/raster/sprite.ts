@@ -117,6 +117,12 @@ export function sampleNearestPM(tex: PreparedTexture, cell: CellRect, sx: number
   let y = Math.floor(sy);
   x = x < minX ? minX : x > maxX ? maxX : x;
   y = y < minY ? minY : y > maxY ? maxY : y;
+  // A cell past the sheet's edge (a sheet smaller than the layer grid, which
+  // the validator rejects) reads transparent rather than wrapping or NaN.
+  if (x < 0 || y < 0 || x >= tex.width || y >= tex.height) {
+    out.fill(0, 0, 4);
+    return;
+  }
   const i = (y * tex.width + x) * 4;
   out[0] = tex.pmx[i]!;
   out[1] = tex.pmx[i + 1]!;

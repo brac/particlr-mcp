@@ -5,7 +5,7 @@
 import { describe, it, expect } from "vitest";
 import { blendNormal, blendAdd, blendMultiply, blendScreen, blendErase } from "../src/raster/blend.js";
 import { Framebuffer, parseBackground } from "../src/raster/framebuffer.js";
-import { drawSprite } from "../src/raster/sprite.js";
+import { drawSprite, sampleNearestPM } from "../src/raster/sprite.js";
 import { prepareTexture } from "../src/raster/texture.js";
 import { renderEffect } from "../src/raster/render.js";
 import { singleSprite } from "./fixtures/rasterFixtures.js";
@@ -233,5 +233,20 @@ describe("texture prep", () => {
     const r = prepareTexture("user:missing", doc);
     expect(r.warning).toMatch(/missing/i);
     expect(r.tex.width).toBe(64); // circle-soft
+  });
+});
+
+describe("nearest sampler past a too-small sheet (code layers)", () => {
+  it("reads texels outside the sheet as transparent, never NaN", () => {
+    // A 2 x 2 opaque white sheet; a 4 x 4 cell at (2, 0) lies wholly outside it.
+    const tex = { width: 2, height: 2, pmx: new Float32Array(16).fill(1) };
+    const out = new Float32Array(4);
+    for (const [sx, sy] of [[3.5, 0.5], [0.5, 3.5], [5.5, 3.5]]) {
+      sampleNearestPM(tex, { cx: 2, cy: 0, cw: 4, ch: 4 }, sx!, sy!, out);
+      expect(Array.from(out)).toEqual([0, 0, 0, 0]);
+    }
+    // Inside the sheet it still reads the texel.
+    sampleNearestPM(tex, { cx: 0, cy: 0, cw: 2, ch: 2 }, 1.5, 1.5, out);
+    expect(Array.from(out)).toEqual([1, 1, 1, 1]);
   });
 });

@@ -1038,7 +1038,7 @@ Two optional fields on a code layer (key order: after `scale`, `bakeFps` then
 
 | Field | Type | Rule |
 |---|---|---|
-| `image` | string | a PNG data URL (`data:image/png;base64,...`); at most 8,388,608 characters |
+| `image` | string | a PNG data URL (`data:image/png;base64,...`); at most 8,388,608 characters; its bytes start with the PNG signature and an `IHDR` chunk whose width is `cols * width` and height is `rows * height` |
 | `frames` | integer | at least 1, at most `maxFrames` (3,600) |
 | `cols`, `rows` | integers | at least 1; `cols * rows >= frames`; `(rows - 1) * cols < frames` (no empty last row) |
 | `fps` | number | finite, greater than 0, at most 60 (may be fractional after a cap) |
@@ -1058,8 +1058,10 @@ per cell (the layer's `scale` applies at draw time). Frame `k` sits at column
 `k % cols`, row `floor(k / cols)`, row-major from the top-left. Pixels are straight
 (not premultiplied) alpha. `cols * width` and `rows * height` must each be at most
 `maxSheet` (2048); the validator checks this against the layer's `width` and
-`height` (the defaults when absent). The PNG's own dimensions are not decoded by the
-validator.
+`height` (the defaults when absent). The validator decodes only the first 24 bytes
+of the image (the 8-byte PNG signature and the `IHDR` chunk's length, type, width
+and height) and requires the signature, a 13-byte `IHDR`, and a width and height
+equal to `cols * width` and `rows * height`; it never decodes the pixels.
 
 **Frame timing.** Frame `k` shows normalized time `t = k / frames` and covers
 `[k / frames, (k + 1) / frames)`. A looping effect shows frame
