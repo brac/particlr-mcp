@@ -1039,7 +1039,7 @@ Two optional fields on a code layer (key order: after `scale`, `bakeFps` then
 | Field | Type | Rule |
 |---|---|---|
 | `image` | string | a PNG data URL (`data:image/png;base64,...`); at most 8,388,608 characters |
-| `frames` | integer | at least 1 |
+| `frames` | integer | at least 1, at most `maxFrames` (3,600) |
 | `cols`, `rows` | integers | at least 1; `cols * rows >= frames`; `(rows - 1) * cols < frames` (no empty last row) |
 | `fps` | number | finite, greater than 0, at most 60 (may be fractional after a cap) |
 | `fingerprint` | string | 8 lowercase hex characters: `codeFingerprint(source)` at bake time |
@@ -1047,7 +1047,11 @@ Two optional fields on a code layer (key order: after `scale`, `bakeFps` then
 
 Limits (single source: `CODE_BAKE_LIMITS` in `packages/runtime/src/format/codeLayer.ts`):
 `maxSheet: 2048`, `defaultFps: 30`, `minFps: 1`, `maxFps: 60`,
-`maxImageChars: 8388608`.
+`maxImageChars: 8388608`, `maxFrames: 3600`. `maxFrames` is 60 seconds at
+`maxFps` (the editor's longest effect duration at the highest bake rate), so an
+editor bake never meets it; it keeps a hand-made sheet of tiny cells from asking
+an adapter for millions of frame textures, and keeps every frame index inside the
+Phaser adapter's 16-bit frame attribute.
 
 **Sheet layout.** The sheet is `cols * width` by `rows * height` pixels, one pixel
 per cell (the layer's `scale` applies at draw time). Frame `k` sits at column
