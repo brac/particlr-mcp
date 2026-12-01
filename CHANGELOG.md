@@ -1,6 +1,21 @@
 # Changelog — @particlr/mcp
 
-## 0.4.0 — prepared 2026-11-29 (not yet published)
+## 0.5.0 — prepared 2026-12-01 (not yet published)
+
+### Changed
+
+- Depends on `@particlr/runtime@^0.11.0` (schemaVersion 15, baked frames on
+  code layers).
+- `render_effect` draws a code layer's baked frame as one nearest-sampled quad
+  at its document index, with the layer's blend, tint and opacity and the
+  frame chosen by `bakedFrameIndex`; auto-framing includes the quad. A code
+  layer without baked frames is still skipped with a warning. The warnings
+  match the runtime adapters.
+- Tool text says baked code layers render and that agents cannot bake (baking
+  runs the code in the editor's worker). `simulate_effect` still skips code
+  layers (they have no particles).
+
+## 0.4.0 — 2026-11-30
 
 ### Changed
 
