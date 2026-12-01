@@ -1,12 +1,15 @@
-# particlr — FORMAT_SPEC.md (.prt schema; current schemaVersion 14)
+# particlr — FORMAT_SPEC.md (.prt schema; current schemaVersion 15)
 
 Schema-first is law (see CLAUDE.md "What not to do"): no editor control or runtime behavior exists unless this document defines it. A machine-readable JSON Schema (`packages/runtime/src/format/particle.schema.json`) is generated from the TypeScript types and shipped with the runtime.
 
 ## Versioning & migration rules
 
-- `schemaVersion` is a positive integer. **v14** is current (adds the `kind`
+- `schemaVersion` is a positive integer. **v15** is current (adds the optional
+  code-layer fields `bakeFps` and `baked`, pre-rendered frames that let every
+  runtime play a code layer; see "Baked frames (schemaVersion 15)" in the "Code
+  layers" section). **v14** added the `kind`
   discriminant on every layer, the `"code"` layer kind, and the optional document
-  `palette` — see the "Code layers" section). **v13** added `trail.colorMode`
+  `palette` (see the "Code layers" section). **v13** added `trail.colorMode`
   — `"replace" | "multiply"` — and `trail.style` — `"ribbon" | "stamps"` — see the
   "Per-particle trails" section, E46/E47). **v12** added `smoothing` — a
   Catmull-Rom curvature knob — to the `polyline` spawn shape (see the "schemaVersion
@@ -935,7 +938,9 @@ layer before v14) and `"code"`. The 8-layer cap counts both kinds.
   "source": "function draw(p, t, ctx) { p.clear(); p.disc(0, 0, 6, 5, 1); }",
   "width": 64,               // integer 1..256, default 64
   "height": 64,              // integer 1..256, default 64
-  "scale": 4                 // integer 1..16, default 4: each cell renders as scale x scale pixels
+  "scale": 4,                // integer 1..16, default 4: each cell renders as scale x scale pixels
+  "bakeFps": 30,             // optional (v15); 1..60, default 30: the frame rate the editor bakes at
+  "baked": { ... }           // optional (v15); pre-rendered frames, see "Baked frames"
 }
 ```
 
@@ -1014,16 +1019,109 @@ returns the built-in 8-step `DEFAULT_PALETTE`:
 (not an array, fewer than 2 or more than 32 entries, an entry that is not
 `#rrggbb`) is an error at `palette`.
 
+### Baked frames (schemaVersion 15)
+
+A game runtime never runs a code layer's source by default. Instead the editor
+renders the layer's frames at export and stores them in the layer as one PNG
+sheet, so every adapter can play the layer like a flipbook. Live playback of the
+source (a separately exported `.js` module) is a runtime feature, not a format one.
+
+Two optional fields on a code layer (key order: after `scale`, `bakeFps` then
+`baked`):
+
+| Field | Type | Rule |
+|---|---|---|
+| `bakeFps` | number | optional; when present, finite and in `[1, 60]`; absent means 30 |
+| `baked` | object | optional; below |
+
+`baked` (keys in this order):
+
+| Field | Type | Rule |
+|---|---|---|
+| `image` | string | a PNG data URL (`data:image/png;base64,...`); at most 8,388,608 characters |
+| `frames` | integer | at least 1 |
+| `cols`, `rows` | integers | at least 1; `cols * rows >= frames`; `(rows - 1) * cols < frames` (no empty last row) |
+| `fps` | number | finite, greater than 0, at most 60 (may be fractional after a cap) |
+| `fingerprint` | string | 8 lowercase hex characters: `codeFingerprint(source)` at bake time |
+| `params` | string[] | the param names the source read at bake time (`codeParamReads(source)`): sorted, unique, each a non-empty string; may hold `"*"` |
+
+Limits (single source: `CODE_BAKE_LIMITS` in `packages/runtime/src/format/codeLayer.ts`):
+`maxSheet: 2048`, `defaultFps: 30`, `minFps: 1`, `maxFps: 60`,
+`maxImageChars: 8388608`.
+
+**Sheet layout.** The sheet is `cols * width` by `rows * height` pixels, one pixel
+per cell (the layer's `scale` applies at draw time). Frame `k` sits at column
+`k % cols`, row `floor(k / cols)`, row-major from the top-left. Pixels are straight
+(not premultiplied) alpha. `cols * width` and `rows * height` must each be at most
+`maxSheet` (2048); the validator checks this against the layer's `width` and
+`height` (the defaults when absent). The PNG's own dimensions are not decoded by the
+validator.
+
+**Frame timing.** Frame `k` shows normalized time `t = k / frames` and covers
+`[k / frames, (k + 1) / frames)`. A looping effect shows frame
+`floor(frac(t) * frames)`; a one-shot shows `min(frames - 1, floor(t * frames))`
+while `t < 1` and nothing at `t >= 1` (as the editor preview draws nothing after a
+one-shot ends). `bakedFrameIndex(t, frames, looping)` in the runtime core returns
+that index, or `-1` for nothing.
+
+**Bake inputs.** Frame `k` is `draw(p, k / frames, ctx)` with: the layer's derived
+seed from the document `seed` (`deriveLayerSeed(seed, layerIndex)`, as an `Effect`
+built without a seed override derives it), every scalar param at its `default`
+(colour params never reach a code layer), the resolved document palette, and
+`ctx.seconds = (k / frames) * duration`. `fps` records the rate the frames were
+baked at; `frames` normally equals `max(1, round(duration * bakeFps))`, but the
+validator does not enforce this (a capped bake stores fewer frames and a lower `fps`).
+
+**Fingerprint.** `codeFingerprint(source)` is FNV-1a 32-bit over the source's UTF-16
+code units (offset basis `0x811c9dc5`, prime `0x01000193`, each unit XORed in
+whole), written as 8 lowercase hex characters. Vectors: `""` gives `811c9dc5`,
+`"a"` gives `e40c292c`, `"foobar"` gives `bf9cf968`. It detects a stale bake; it is
+not a security measure. A `baked` whose fingerprint does not match the current
+source is **valid**: a runtime warns once that the frames are out of date and plays
+them.
+
+**Param scan.** `codeParamReads(source)` scans the source text for the word
+`params`. Each occurrence followed by `.name` (or `?.name`) or by `["name"]` /
+`['name']` reports `name`; any other occurrence (destructuring, a computed key,
+passing `params` along, a mention in a comment) reports `"*"`, meaning "unknown,
+possibly every param". The result is sorted and unique.
+
+**Runtime warnings** (each emitted once per renderer and layer; texts built by
+`format/codeLayer.ts`):
+
+- no `baked` and no live code: `Code layer "NAME" has no baked frames: export it from the particlr editor to play it here.`
+  (`codeLayerNoBakedWarning`; `codeLayerSkippedWarning` is the same function
+  under its older name);
+- stale fingerprint: `Code layer "NAME": baked frames are out of date with its code; re-export from the editor.`
+  (`codeLayerStaleBakeWarning`);
+- frozen param, once per layer and param, when a layer plays baked frames, its
+  `baked.params` names a param (`"*"` expands to every scalar param) and that
+  param's current value differs from its default:
+  `Code layer "NAME" reads param "P", but plays baked frames, which use the param's default. Import its .js file (live mode) to make it react.`
+  (`codeLayerFrozenParamWarning`);
+- live code attached on an adapter without live support:
+  `Code layer "NAME": live code plays on Pixi v8 only for now; playing baked frames.`
+  (`codeLayerLiveUnsupportedWarning`).
+
+**Error codes.** `bakeFps` out of range or not a number: `code-bake-fps`. Any
+`baked` rule broken: `code-baked` (path `layers[i].baked.<field>`, or
+`layers[i].baked` for a non-object or a grid or sheet-size rule).
+
 ### Migration and runtimes without code support
+
+The v14 to v15 migration only sets `schemaVersion: 15`; no layer gains `bakeFps`
+or `baked`. A migrated v14 document is identical apart from that literal
+(inertness test: `codebaked-schema.test.ts`). E11 now begins refusing
+`schemaVersion 16`.
 
 The v13 to v14 migration adds `kind: "emitter"` to every layer (spread-defaults-first,
 so a present value is never clobbered) and changes nothing else; `palette` stays
 absent. A migrated v13 document simulates byte-identically (inertness test:
-`codelayer-schema.test.ts`). E11 now begins refusing `schemaVersion 15`.
+`codelayer-schema.test.ts`).
 
-A runtime or adapter that does not implement code layers must **skip** every
-`kind: "code"` layer and emit a **warning**; it must not fail the document and must
-keep the layer in any re-serialized output (unknown or unsupported content is
+A runtime or adapter that cannot draw a code layer (no `baked` frames and no live
+code) must **skip** it and emit a **warning**; it must not fail the document and
+must keep the layer in any re-serialized output (unknown or unsupported content is
 preserved, never dropped).
 
 ## Determinism contract
