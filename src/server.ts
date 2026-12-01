@@ -67,7 +67,8 @@ export function createServer(): McpServer {
       description:
         "Deterministically step a .prt effect in Node (no rendering) and report per-layer live counts over time, " +
         "peak vs capacity, spatial bounds, completion, and a statehash plus the exact {seed, dt, steps} to reproduce it. " +
-        "Same seed + dt sequence => identical output. Validates first; an invalid doc returns validate-shaped errors.",
+        "Same seed + dt sequence => identical output. Code layers hold no particles and are skipped. " +
+        "Validates first; an invalid doc returns validate-shaped errors.",
       inputSchema: simulateInputShape,
       outputSchema: simulateOutputShape,
       annotations: READ_ONLY,
@@ -123,7 +124,9 @@ export function createServer(): McpServer {
         "CPU-rasterize a .prt effect to PNG image(s): by default one contact-sheet PNG of 16 frames evenly spaced over " +
         "[0, completion||duration], auto-framed. All builtin + embedded-PNG textures, all five blend modes, flipbook, " +
         "stretch/velocity-align/flip, per-particle + connect-ribbon TRAILS, and layer draw order are rendered; DISSOLVE " +
-        "is NOT rasterized (a dissolve doc still renders its sprites). Deterministic: frames snap to the same 1/60 trajectory as " +
+        "is NOT rasterized (a dissolve doc still renders its sprites). Code layers draw from their editor-baked frames " +
+        "(`baked`); you cannot bake (layer code never runs here), so a code layer without `baked` is skipped with a " +
+        "warning. Deterministic: frames snap to the same 1/60 trajectory as " +
         "simulate_effect. Returns image block(s) + a renderHash, the snapped times, the viewport, and the grid. " +
         "An invalid doc returns validate-shaped errors.",
       inputSchema: renderInputShape,

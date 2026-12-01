@@ -74,8 +74,14 @@ not rasterized, and the emitter never moves headlessly, so world-space trails
 that depend on emitter motion read as local. Judge those in the
 [editor](https://particlr.com) — effects round-trip losslessly.
 
-Code layers (schema 14, `kind: "code"`) are skipped with a warning by
-`render_effect` and `simulate_effect`; the layer stays in the document.
+Code layers (`kind: "code"`) render from their baked frames (schema 15
+`baked`, written by the editor on export): `render_effect` draws each
+frame as a nearest-sampled quad with the layer's placement, blend, tint
+and opacity, in layer order. The server never runs layer code, so an agent
+cannot bake: a code layer without `baked` is skipped with a warning, and
+frames older than the layer's `source` still draw, with a warning.
+`simulate_effect` skips code layers (they hold no particles). The layer
+always stays in the document.
 
 Session handles live only for the server process; export with `get_effect`
 before disconnecting.

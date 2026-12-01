@@ -34,6 +34,15 @@ emitter motion** (a comet tail shed by a moving source, rocket smoke left behind
 ship) collapse to look like a local layer. Per-particle `trail` ribbons and each
 particle's own velocity **do** render — those you can trust here.
 
+**Code layers** (`kind: "code"`, drawn by JavaScript) render only through their
+**baked frames** (`baked`, a sprite sheet the particlr editor writes when it exports
+the effect): `render_effect` draws the frame for each time as a pixel-sharp quad,
+in layer order, with the layer's blend, tint and opacity. **You cannot bake**: these
+tools never run a layer's code. A code layer you add has no `baked` and does not
+render (one warning); if you edit a layer's `source`, its existing frames are out of
+date and `render_effect` still draws them, with a warning. Re-export from the editor
+to bake. `simulate_effect` ignores code layers (they hold no particles).
+
 ## Iterating efficiently: handles and patches
 
 Resending the whole document to every tool on every iteration is the single biggest
