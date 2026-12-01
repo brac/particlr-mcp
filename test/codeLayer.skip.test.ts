@@ -28,7 +28,7 @@ const withCode = JSON.stringify({
     },
   ],
 });
-const WARNING = 'Code layer "glow" skipped: this renderer does not draw code layers yet.';
+const WARNING = 'Code layer "glow" has no baked frames: export it from the particlr editor to play it here.';
 
 describe("code layers on the MCP surfaces", () => {
   it("simulate_effect: same emitter output, one warning naming the code layer", () => {

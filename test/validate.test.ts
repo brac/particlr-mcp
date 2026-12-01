@@ -12,12 +12,12 @@ function structured(res: ReturnType<typeof handleValidate>): Record<string, unkn
 }
 
 describe("validate_effect", () => {
-  it("accepts a current-version doc: ok, schemaVersion 14, no migration", () => {
+  it("accepts a current-version doc: ok, schemaVersion 15, no migration", () => {
     const res = handleValidate({ doc: currentDoc });
     expect(res.isError).toBeUndefined();
     const out = structured(res);
     expect(out.ok).toBe(true);
-    expect(out.schemaVersion).toBe(14);
+    expect(out.schemaVersion).toBe(15);
     expect(out.migratedFrom).toBeNull();
     expect(out.errors).toEqual([]);
     expect(typeof out.normalizedDoc).toBe("string");
@@ -40,7 +40,7 @@ describe("validate_effect", () => {
     old.schemaVersion = 4;
     const out = structured(handleValidate({ doc: JSON.stringify(old) }));
     expect(out.ok).toBe(true);
-    expect(out.schemaVersion).toBe(14);
+    expect(out.schemaVersion).toBe(15);
     expect(out.migratedFrom).toBe(4);
   });
 

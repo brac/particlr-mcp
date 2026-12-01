@@ -208,11 +208,12 @@ describe("determinism is untouched by the bounds", () => {
     // The bounds must not move any valid render. The pixels are pinned directly: this
     // sha256 of frames[0].rgba was measured identical at base bcc59c7 (schema 13) and
     // at schema 14. renderHash also folds in serializeParticle(doc), so the schema 14
-    // stamp moved it from 8039ccc0 to d349d5e1 with no pixel change.
+    // stamp moved it from 8039ccc0 to d349d5e1 with no pixel change, and the schema 15
+    // stamp from d349d5e1 to b2cf340a, again with the pixel sha unchanged.
     expect(createHash("sha256").update(Buffer.from(a.frames[0]!.rgba)).digest("hex")).toBe(
       "a915548964d4e7c5e69d49a1b702ba87295a6be4fd96cc362ec3a59aa0ded909",
     );
-    expect(a.renderHash).toBe("d349d5e1");
+    expect(a.renderHash).toBe("b2cf340a");
   });
 
   it("an in-budget simulate keeps its statehash", () => {
