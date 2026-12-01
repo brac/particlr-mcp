@@ -7,15 +7,24 @@
 // into a premultiplied framebuffer with the layer's blend mode. The trail draws
 // UNDER the layer's sprites, sharing its texture and blend (fact 2), exactly like
 // the pixi adapter's child order. DISSOLVE is still NOT rasterized (unscheduled):
-// a dissolve-bearing doc renders its sprites unmodified.
+// a dissolve-bearing doc renders its sprites unmodified. A CODE layer (schema 15)
+// draws its baked sheet frame as one nearest-sampled quad at its document index,
+// placed, blended and tinted like the runtime adapters; without `baked` it is
+// skipped with a warning (this package never runs layer code, so cannot bake).
 import {
   Effect,
-  codeLayerSkippedWarning,
+  bakedFrameIndex,
+  codeFingerprint,
+  codeLayerNoBakedWarning,
+  codeLayerStaleBakeWarning,
   computeRenderState,
   isEmitterLayer,
   makeRenderBuffers,
   makeTrailGeometryFor,
   serializeParticle,
+  type CodeLayer,
+  type CodeLayerSlot,
+  type EmitterLayer,
   type LayerRenderBuffers,
   type ParticleDoc,
   type Flipbook,
@@ -24,7 +33,7 @@ import {
 } from "@particlr/runtime";
 import { Framebuffer, parseBackground, type Background } from "./framebuffer.js";
 import { blendFn, type BlendFn } from "./blend.js";
-import { prepareTexture, cellRect, invFrameWidth, type PreparedTexture } from "./texture.js";
+import { prepareTexture, prepareBakedSheet, cellRect, invFrameWidth, type PreparedTexture } from "./texture.js";
 import { drawSprite, type Viewport } from "./sprite.js";
 import { drawTrailPass } from "./trail.js";
 import { fnv1aString } from "./fnv.js";
@@ -116,49 +125,133 @@ interface LayerCtx {
   trailMode: TrailMode | null;
 }
 
-/** One entry per document layer, index-aligned with `fx.layers`; a code layer
- * (schemaVersion 14) gets `null` and every per-layer pass skips it. */
-function buildLayerCtxs(doc: ParticleDoc, warnings: string[]): (LayerCtx | null)[] {
-  return doc.layers.map((layer) => {
+/** A drawable code layer (schemaVersion 15): its decoded baked sheet. */
+interface CodeCtx {
+  layer: CodeLayer;
+  sheet: PreparedTexture;
+  blend: BlendFn;
+}
+
+/** Per-layer contexts, both index-aligned with `fx.layers`. An emitter layer
+ * has a LayerCtx and a null CodeCtx; a code layer has a null LayerCtx and a
+ * CodeCtx only when it is enabled and its baked sheet decoded. */
+interface Ctxs {
+  layers: (LayerCtx | null)[];
+  code: (CodeCtx | null)[];
+}
+
+/** A code layer's context, with the runtime adapters' one-time warnings (the
+ * render is one pass, so "once per renderer" is once here). No frozen-param
+ * warning: render_effect has no param input, so every param is its default,
+ * which is exactly what the baked frames used. */
+function buildCodeCtx(layer: CodeLayer, warnings: string[]): CodeCtx | null {
+  if (!layer.enabled) return null;
+  const baked = layer.baked;
+  if (!baked) {
+    warnings.push(codeLayerNoBakedWarning(layer.name));
+    return null;
+  }
+  if (baked.fingerprint !== codeFingerprint(layer.source)) warnings.push(codeLayerStaleBakeWarning(layer.name));
+  const sheet = prepareBakedSheet(baked.image);
+  if (sheet === null) {
+    // Same text as the runtime adapters' failed decode.
+    warnings.push(`Code layer "${layer.name}": baked frames could not be decoded.`);
+    return null;
+  }
+  return { layer, sheet, blend: blendFn(layer.blend) };
+}
+
+/** Build every layer's context in document order (warnings in that order too). */
+function buildCtxs(doc: ParticleDoc, warnings: string[]): Ctxs {
+  const code: (CodeCtx | null)[] = [];
+  const layers = doc.layers.map((layer) => {
     if (!isEmitterLayer(layer)) {
-      warnings.push(codeLayerSkippedWarning(layer.name));
+      code.push(buildCodeCtx(layer, warnings));
       return null;
     }
-    const resolved = prepareTexture(layer.texture.ref, doc); // throws RenderError on unsupported embedded
-    if (resolved.warning) warnings.push(resolved.warning);
-    const fb = layer.texture.frames;
-    // R-3: a flipbook grid that doesn't evenly divide the sheet leaves fractional
-    // cell rects. The CPU rasterizer clamps taps to whole texels (so no NaN/holes),
-    // but edge cells get cropped and won't match the GPU adapters' fractional-UV
-    // sampling. Warn ONCE per offending layer/texture so the author can re-slice.
-    if (fb !== null && fb.cols * fb.rows > 1 && (resolved.tex.width % fb.cols !== 0 || resolved.tex.height % fb.rows !== 0)) {
-      warnings.push(
-        `Texture "${layer.texture.ref}" is ${resolved.tex.width}×${resolved.tex.height}px but its flipbook grid is ` +
-          `${fb.cols}×${fb.rows}, which does not divide evenly; the CPU renderer clamps frame samples to whole ` +
-          `texels and edge cells may be cropped. Use sheet dimensions divisible by the grid.`,
-      );
-    }
-    const max = Math.max(1, layer.emission.maxParticles);
-    // Trail geometry sizing is the shared core rule every adapter uses
-    // (makeTrailGeometryFor): connect -> ONE ribbon of up to `max` points;
-    // perParticle -> `max` ribbons of `maxPoints`, or `max * maxPoints` stamps.
-    const trail = layer.trail;
-    let trailGeom: TrailGeometry | null = null;
-    let trailMode: TrailMode | null = null;
-    if (trail !== null) {
-      trailGeom = makeTrailGeometryFor(trail, max);
-      trailMode = trail.mode;
-    }
-    return {
-      tex: resolved.tex,
-      fb,
-      inv: invFrameWidth(resolved.tex, fb),
-      blend: blendFn(layer.blend),
-      buffers: makeRenderBuffers(max),
-      trailGeom,
-      trailMode,
-    };
+    code.push(null);
+    return buildLayerCtx(layer, doc, warnings);
   });
+  return { layers, code };
+}
+
+/** The baked quad a code slot shows now, or null (one-shot past its end).
+ * Placement as every runtime adapter: `width * scale` by `height * scale`
+ * centred on the emitter origin plus `offset`, unrotated; the cell is frame
+ * `bakedFrameIndex(...)`, row-major from the sheet's top-left. Tint and opacity
+ * follow the Pixi v8 adapter: tint RGB quantised to 8 bits, tint alpha times
+ * the opacity param, clamped. */
+function codeQuad(fx: Effect, slot: CodeLayerSlot, c: CodeCtx): QuadXf | null {
+  const layer = c.layer;
+  const baked = layer.baked!;
+  const k = bakedFrameIndex(fx.normalizedTime(), baked.frames, fx.doc.looping);
+  if (k < 0) return null;
+  const w = layer.width;
+  const h = layer.height;
+  const tm = slot.tintMul;
+  let a = slot.opacityMul ?? 1;
+  let tintR = 1;
+  let tintG = 1;
+  let tintB = 1;
+  if (tm !== null) {
+    const q8 = (v: number): number => Math.max(0, Math.min(255, Math.round(v * 255))) / 255;
+    tintR = q8(tm.r);
+    tintG = q8(tm.g);
+    tintB = q8(tm.b);
+    a *= tm.a;
+  }
+  return {
+    worldX: fx.emitterX + layer.offset.x,
+    worldY: fx.emitterY + layer.offset.y,
+    ax: w * layer.scale,
+    ay: h * layer.scale,
+    rot: 0,
+    cx: (k % baked.cols) * w,
+    cy: Math.floor(k / baked.cols) * h,
+    cw: w,
+    ch: h,
+    tintR,
+    tintG,
+    tintB,
+    alpha: clamp01(a),
+  };
+}
+
+function buildLayerCtx(layer: EmitterLayer, doc: ParticleDoc, warnings: string[]): LayerCtx {
+  const resolved = prepareTexture(layer.texture.ref, doc); // throws RenderError on unsupported embedded
+  if (resolved.warning) warnings.push(resolved.warning);
+  const fb = layer.texture.frames;
+  // R-3: a flipbook grid that doesn't evenly divide the sheet leaves fractional
+  // cell rects. The CPU rasterizer clamps taps to whole texels (so no NaN/holes),
+  // but edge cells get cropped and won't match the GPU adapters' fractional-UV
+  // sampling. Warn ONCE per offending layer/texture so the author can re-slice.
+  if (fb !== null && fb.cols * fb.rows > 1 && (resolved.tex.width % fb.cols !== 0 || resolved.tex.height % fb.rows !== 0)) {
+    warnings.push(
+      `Texture "${layer.texture.ref}" is ${resolved.tex.width}×${resolved.tex.height}px but its flipbook grid is ` +
+        `${fb.cols}×${fb.rows}, which does not divide evenly; the CPU renderer clamps frame samples to whole ` +
+        `texels and edge cells may be cropped. Use sheet dimensions divisible by the grid.`,
+    );
+  }
+  const max = Math.max(1, layer.emission.maxParticles);
+  // Trail geometry sizing is the shared core rule every adapter uses
+  // (makeTrailGeometryFor): connect -> ONE ribbon of up to `max` points;
+  // perParticle -> `max` ribbons of `maxPoints`, or `max * maxPoints` stamps.
+  const trail = layer.trail;
+  let trailGeom: TrailGeometry | null = null;
+  let trailMode: TrailMode | null = null;
+  if (trail !== null) {
+    trailGeom = makeTrailGeometryFor(trail, max);
+    trailMode = trail.mode;
+  }
+  return {
+    tex: resolved.tex,
+    fb,
+    inv: invFrameWidth(resolved.tex, fb),
+    blend: blendFn(layer.blend),
+    buffers: makeRenderBuffers(max),
+    trailGeom,
+    trailMode,
+  };
 }
 
 /** Step a fresh Effect and probe the one-shot completion time (fact 7). Looping
@@ -292,7 +385,7 @@ function quadFor(ctx: LayerCtx, ls: import("@particlr/runtime").LayerSim, j: num
 function scanBounds(
   doc: ParticleDoc,
   seed: number,
-  ctxs: (LayerCtx | null)[],
+  ctxs: Ctxs,
   indices: number[],
 ): { minX: number; minY: number; maxX: number; maxY: number } | null {
   const targets = Array.from(new Set(indices)).sort((a, b) => a - b);
@@ -309,8 +402,22 @@ function scanBounds(
       step++;
     }
     fx.layers.forEach((ls, li) => {
-      const ctx = ctxs[li];
-      if (!ctx || ls.kind === "code" || !ls.layer.enabled) return;
+      if (ls.kind === "code") {
+        const c = ctxs.code[li];
+        const q = c ? codeQuad(fx, ls, c) : null;
+        if (q !== null) {
+          const hx = Math.abs(q.ax) / 2;
+          const hy = Math.abs(q.ay) / 2;
+          if (q.worldX - hx < minX) minX = q.worldX - hx;
+          if (q.worldX + hx > maxX) maxX = q.worldX + hx;
+          if (q.worldY - hy < minY) minY = q.worldY - hy;
+          if (q.worldY + hy > maxY) maxY = q.worldY + hy;
+          saw = true;
+        }
+        return;
+      }
+      const ctx = ctxs.layers[li];
+      if (!ctx || !ls.layer.enabled) return;
       const count = ls.count;
       if (count === 0) return;
       computeRenderState(ls, ctx.buffers);
@@ -332,7 +439,7 @@ function computeViewport(
   opts: RenderOptions,
   doc: ParticleDoc,
   seed: number,
-  ctxs: (LayerCtx | null)[],
+  ctxs: Ctxs,
   indices: number[],
   frameW: number,
   frameH: number,
@@ -368,11 +475,32 @@ function computeViewport(
 }
 
 /** Rasterize one frame at (W×H) with the given viewport into straight RGBA8. */
-function renderOneFrame(fx: Effect, ctxs: (LayerCtx | null)[], vp: Viewport, W: number, H: number, bg: Background): Uint8Array {
+function renderOneFrame(fx: Effect, ctxs: Ctxs, vp: Viewport, W: number, H: number, bg: Background): Uint8Array {
   const fb = new Framebuffer(W, H, bg);
   fx.layers.forEach((ls, li) => {
-    const ctx = ctxs[li];
-    if (!ctx || ls.kind === "code" || !ls.layer.enabled) return;
+    if (ls.kind === "code") {
+      // A baked code layer: one nearest-sampled quad at its document index.
+      const c = ctxs.code[li];
+      const q = c ? codeQuad(fx, ls, c) : null;
+      if (c && q !== null) {
+        drawSprite(fb.data, W, H, c.sheet, { cx: q.cx, cy: q.cy, cw: q.cw, ch: q.ch }, vp, {
+          worldX: q.worldX,
+          worldY: q.worldY,
+          ax: q.ax,
+          ay: q.ay,
+          rot: 0,
+          tintR: q.tintR,
+          tintG: q.tintG,
+          tintB: q.tintB,
+          alpha: q.alpha,
+          blend: c.blend,
+          nearest: true,
+        });
+      }
+      return;
+    }
+    const ctx = ctxs.layers[li];
+    if (!ctx || !ls.layer.enabled) return;
     const count = ls.count;
     if (count === 0) return;
     computeRenderState(ls, ctx.buffers);
@@ -487,7 +615,7 @@ export function renderEffect(doc: ParticleDoc, opts: RenderOptions = {}): Render
 
   const bg = parseBackground(opts.background);
   const warnings: string[] = [];
-  const ctxs = buildLayerCtxs(doc, warnings); // may throw RenderError (unsupported embedded)
+  const ctxs = buildCtxs(doc, warnings); // may throw RenderError (unsupported embedded)
 
   const completionTime = probeCompletion(doc, seed);
   // Loop-seam overrun (M2.5): widen the frames/fps range past duration so the

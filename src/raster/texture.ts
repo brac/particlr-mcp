@@ -117,6 +117,27 @@ export function prepareTexture(ref: string, doc: ParticleDoc): ResolvedTexture {
   return { tex: builtin("circle-soft"), warning: `Unknown texture "${ref}"; using the built-in soft circle.` };
 }
 
+/**
+ * Decode a code layer's baked sheet (schemaVersion 15, a PNG data URL) to a
+ * premultiplied CPU texture, or null when it cannot be decoded (not a base64 PNG
+ * data URL, over the payload cap, malformed base64, or a PNG the decoder
+ * rejects). The caller warns and hides the layer, as the runtime adapters do.
+ */
+export function prepareBakedSheet(dataUrl: string): PreparedTexture | null {
+  const m = IMAGE_DATA_URL_RE.exec(dataUrl);
+  if (m === null || m[1]!.toLowerCase() !== "png") return null;
+  const payload = dataUrl.slice(m[0].length);
+  if (payload.length > MAX_TEXTURE_BASE64) return null;
+  const bytes = decodeBase64(payload);
+  if (bytes === null) return null;
+  try {
+    const decoded = decodePng(bytes);
+    return premultiply(decoded.pixels, decoded.width, decoded.height);
+  } catch {
+    return null;
+  }
+}
+
 export interface CellRect {
   cx: number;
   cy: number;

@@ -41,6 +41,8 @@ export interface SpriteParams {
   tintB: number;
   alpha: number; // [0,1]
   blend: BlendFn;
+  /** Nearest texel instead of bilinear (code layers); absent = bilinear. */
+  nearest?: boolean;
 }
 
 /** Bilinear sample of the premultiplied texture at sheet-pixel (sx, sy), taps
@@ -94,6 +96,32 @@ export function sampleBilinearPM(tex: PreparedTexture, cell: CellRect, sx: numbe
   for (let c = 0; c < 4; c++) {
     out[c] = pmx[i00 + c]! * w00 + pmx[i10 + c]! * w10 + pmx[i01 + c]! * w01 + pmx[i11 + c]! * w11;
   }
+}
+
+/** Nearest sample of the premultiplied texture at sheet-pixel (sx, sy), the
+ * texel clamped to the cell rect. Code layers sample this way (the runtime
+ * adapters set their baked sheets to nearest so each cell stays a hard square). */
+export function sampleNearestPM(tex: PreparedTexture, cell: CellRect, sx: number, sy: number, out: Float32Array): void {
+  const minX = Math.ceil(cell.cx);
+  const maxX = Math.floor(cell.cx + cell.cw) - 1;
+  const minY = Math.ceil(cell.cy);
+  const maxY = Math.floor(cell.cy + cell.ch) - 1;
+  if (maxX < minX || maxY < minY) {
+    out[0] = 0;
+    out[1] = 0;
+    out[2] = 0;
+    out[3] = 0;
+    return;
+  }
+  let x = Math.floor(sx);
+  let y = Math.floor(sy);
+  x = x < minX ? minX : x > maxX ? maxX : x;
+  y = y < minY ? minY : y > maxY ? maxY : y;
+  const i = (y * tex.width + x) * 4;
+  out[0] = tex.pmx[i]!;
+  out[1] = tex.pmx[i + 1]!;
+  out[2] = tex.pmx[i + 2]!;
+  out[3] = tex.pmx[i + 3]!;
 }
 
 const clampInt = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v);
@@ -157,7 +185,8 @@ export function drawSprite(
       const v = localY / p.ay + 0.5;
       if (u < 0 || u > 1 || v < 0 || v > 1) continue;
 
-      sampleBilinearPM(tex, cell, cell.cx + u * cell.cw, cell.cy + v * cell.ch, sample);
+      if (p.nearest === true) sampleNearestPM(tex, cell, cell.cx + u * cell.cw, cell.cy + v * cell.ch, sample);
+      else sampleBilinearPM(tex, cell, cell.cx + u * cell.cw, cell.cy + v * cell.ch, sample);
 
       // Source fragment (fact 3): straight tint over a premultiplied texel.
       //   src.rgb = texelPM.rgb · tintRGB · a ; src.a = texelPM.a · a

@@ -1,7 +1,11 @@
-// Task 6 (phase 18): the CPU surfaces draw no code layer. A document with one
-// emitter and one code layer behaves exactly as the emitter-only document and
-// reports one warning naming the code layer. (`hash` stays silent: a hash is
-// not a render.)
+// Task 6 (phase 18), amended at phase 19 M5: a code layer WITHOUT baked frames
+// draws nothing on the CPU surfaces. A document with one emitter and one such
+// code layer behaves exactly as the emitter-only document and reports one
+// warning naming the code layer. (`hash` stays silent: a hash is not a
+// render.) Baked code layers do render: see codeLayer.baked.test.ts.
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { dirname, resolve } from "node:path";
 import { describe, it, expect } from "vitest";
 import { CODE_LAYER_LIMITS } from "@particlr/runtime";
 import { handleSimulate } from "../src/tools/simulate.js";
@@ -52,5 +56,12 @@ describe("code layers on the MCP surfaces", () => {
     expect(png(rb)).toEqual(png(ra));
     expect(b.warnings.filter((w: string) => w.includes("glow"))).toEqual([WARNING]);
     expect(a.warnings).not.toContain(WARNING);
+  });
+
+  it("simulate_effect still skips a BAKED code layer (no particles), without the no-baked warning", () => {
+    const baked = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), "fixtures", "code-layer-baked.prt"), "utf8");
+    const r = handleSimulate({ doc: baked, seed: 9, duration: 1 }).structuredContent as any;
+    expect(r.layers.map((l: any) => l.peakLive)).toEqual([0, 0]);
+    expect(r.warnings.filter((w: string) => w.startsWith("Code layer"))).toEqual([]);
   });
 });

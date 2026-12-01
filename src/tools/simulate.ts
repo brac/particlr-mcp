@@ -180,7 +180,10 @@ export function handleSimulate(args: {
   const layers = fx.layers.map((ls, i) => {
     const cap = capacity[i]!;
     const peak = peakLive[i]!;
-    if (ls.kind === "code") warnings.push(codeLayerSkippedWarning(ls.layer.name));
+    // A code layer holds no particles, so simulate always skips it; only an
+    // enabled one with no baked frames is worth a warning (render_effect cannot
+    // draw it either). A baked one renders, so it stays silent here.
+    if (ls.kind === "code" && ls.layer.enabled && !ls.layer.baked) warnings.push(codeLayerSkippedWarning(ls.layer.name));
     const overBudget = ls.kind !== "code" && peak >= cap;
     if (overBudget) {
       warnings.push(
