@@ -1,0 +1,201 @@
+{
+  "schemaVersion": 15,
+  "meta": {
+    "name": "Collect pop",
+    "createdWith": "particlr@0.x",
+    "notes": "A diamond of light swells past its size and snaps shut, throwing off a diamond outline that frays from the middle of its sides; four point stars then open in turn where its corners were and drift upward as they wink out. Inspired by pixelfx, authored fresh for particlr (CC0)."
+  },
+  "duration": 0.6,
+  "looping": false,
+  "seed": 347,
+  "params": [],
+  "palette": [
+    "#0e0a04",
+    "#261c0a",
+    "#46330f",
+    "#6e4e14",
+    "#9c701a",
+    "#c99626",
+    "#ebbd3c",
+    "#f8dc6e",
+    "#fff3b8",
+    "#ffffff"
+  ],
+  "layers": [
+    {
+      "id": "pop",
+      "name": "pop",
+      "kind": "code",
+      "enabled": true,
+      "blend": "normal",
+      "offset": {
+        "x": 0,
+        "y": 0
+      },
+      "source": "// Collect pop: the beat a pickup is taken.\n// A diamond gem of light swells past its size and snaps shut; as it closes it\n// throws off a diamond outline that runs outward and frays into dashes along\n// its sides, corners last. Where the corners were, little four point stars\n// open one after another, drift upward and wink out.\nfunction draw(p, t, ctx) {\n  const VOID = 0, INK = 1, SHADOW = 2, DEEP = 3, BODY = 4, LIT = 5, GLOW = 6, HIGH = 7, HOT = 8, WHITE = 9;\n  const win = (a, b) => Math.max(0, Math.min(1, (t - a) / (b - a)));\n  const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];\n  const CX = -0.5, CY = -0.5; // centre between four cells, so the diamond is even\n\n  // The gem: overshoots to its widest, then collapses to a point.\n  const g = win(0, 0.22);\n  if (g < 1) {\n    const R = g < 0.45 ? 3 + 7.5 * ease.outBack(g / 0.45) : 10.5 * (1 - ease.inCubic((g - 0.45) / 0.55));\n    if (R > 0.4) {\n      p.shade(-R - 1, -R - 1, R + 1, R + 1, (x, y) => {\n        const d = (Math.abs(x - CX) + Math.abs(y - CY)) / R;\n        if (d > 1) return null;\n        if (d < 0.35) return WHITE;\n        if (d < 0.65) return HOT;\n        return d < 0.85 ? HIGH : GLOW;\n      });\n      p.glow(CX, CY, R + 6, HOT, 0.45);\n    }\n  }\n\n  // The outline: born as the gem closes, racing out and fraying.\n  const o = win(0.1, 0.5);\n  if (o > 0 && o < 1) {\n    const R = 6 + 21 * ease.outQuad(o);\n    const width = 1.4 - 0.7 * o;\n    p.shade(-R - 2, -R - 2, R + 2, R + 2, (x, y) => {\n      const dx = Math.abs(x - CX), dy = Math.abs(y - CY);\n      const d = dx + dy;\n      if (Math.abs(d - R) > width) return null;\n      // How near a corner this cell is: 0 mid side, 1 at a corner.\n      const corner = Math.abs(dx - dy) / R;\n      // Sides fade first by dither; corners hold on longest.\n      const keep = 1.15 - o * 1.4 + corner * 0.9;\n      if (keep < (BAYER[((y & 3) << 2) | (x & 3)] + 0.5) / 16) return null;\n      return o < 0.3 ? HOT : o < 0.65 ? HIGH : GLOW;\n    });\n  }\n\n  // The stars: one per corner and one between two of them, in turn.\n  const SPOTS = [[0, -1], [1, 0], [0.62, 0.62], [-1, 0], [0, 1]];\n  for (let i = 0; i < SPOTS.length; i++) {\n    const start = 0.24 + i * 0.07 + ctx.rand() * 0.03;\n    const k = win(start, start + 0.36);\n    if (k <= 0 || k >= 1) continue;\n    const dist = 15 + 5 * ctx.rand();\n    const x = Math.round(CX + SPOTS[i][0] * dist);\n    const y = Math.round(CY + SPOTS[i][1] * dist - 6 * ease.outQuad(k));\n    const s = Math.sin(Math.PI * Math.sqrt(k)); // opens quickly, closes slowly\n    const arm = Math.round(s * 3.4);\n    p.set(x, y, s > 0.55 ? WHITE : s > 0.25 ? HIGH : GLOW);\n    for (let a = 1; a <= arm; a++) {\n      const ink = a === arm ? GLOW : a === 1 ? HOT : HIGH;\n      p.set(x + a, y, ink);\n      p.set(x - a, y, ink);\n      p.set(x, y + a, ink);\n      p.set(x, y - a, ink);\n    }\n    if (arm >= 3) {\n      p.set(x + 1, y + 1, GLOW);\n      p.set(x - 1, y - 1, GLOW);\n      p.set(x + 1, y - 1, GLOW);\n      p.set(x - 1, y + 1, GLOW);\n    }\n    if (s > 0.4) p.light(x, y, HIGH, 0.35 * s);\n  }\n}\n",
+      "width": 64,
+      "height": 64,
+      "scale": 4,
+      "baked": {
+        "image": "data:image/png;base64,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",
+        "frames": 18,
+        "cols": 18,
+        "rows": 1,
+        "fps": 30,
+        "fingerprint": "cd34e27a",
+        "params": []
+      }
+    },
+    {
+      "id": "twinkles",
+      "name": "twinkles",
+      "kind": "emitter",
+      "enabled": true,
+      "blend": "add",
+      "texture": {
+        "ref": "square",
+        "frames": null
+      },
+      "emission": {
+        "rateOverTime": {
+          "mode": "constant",
+          "value": 0
+        },
+        "rateOverTimeParam": null,
+        "rateOverDistance": null,
+        "rateOverDistanceParam": null,
+        "bursts": [
+          {
+            "time": 0.03,
+            "count": 10,
+            "spread": 0.05,
+            "cycles": 1,
+            "interval": 0,
+            "probability": 1
+          }
+        ],
+        "delay": 0,
+        "prewarm": false,
+        "maxParticles": 12
+      },
+      "shape": {
+        "kind": "circle",
+        "radius": 6,
+        "innerRadius": 0,
+        "arc": 360,
+        "arcMode": "random",
+        "arcSpeed": 1,
+        "emitFrom": "volume"
+      },
+      "space": "local",
+      "inheritVelocity": 0,
+      "attractorInfluence": 0,
+      "initial": {
+        "life": {
+          "mode": "range",
+          "min": 0.35,
+          "max": 0.55
+        },
+        "lifeParam": null,
+        "speed": {
+          "mode": "range",
+          "min": 650,
+          "max": 950
+        },
+        "speedParam": null,
+        "size": {
+          "mode": "range",
+          "min": 12,
+          "max": 18
+        },
+        "sizeParam": null,
+        "rotation": {
+          "mode": "constant",
+          "value": 45
+        },
+        "angularVelocity": {
+          "mode": "constant",
+          "value": 0
+        }
+      },
+      "overLifetime": {
+        "size": {
+          "mode": "curve",
+          "keys": [
+            {
+              "t": 0,
+              "v": 1
+            },
+            {
+              "t": 0.6,
+              "v": 0.8
+            },
+            {
+              "t": 1,
+              "v": 0,
+              "ease": "easeIn"
+            }
+          ]
+        },
+        "color": {
+          "keys": [
+            {
+              "t": 0,
+              "r": 1,
+              "g": 1,
+              "b": 0.9,
+              "a": 1
+            },
+            {
+              "t": 0.5,
+              "r": 1,
+              "g": 0.85,
+              "b": 0.4,
+              "a": 0.9
+            },
+            {
+              "t": 1,
+              "r": 0.9,
+              "g": 0.6,
+              "b": 0.15,
+              "a": 0
+            }
+          ]
+        },
+        "rotation": null,
+        "velocity": {
+          "gravity": {
+            "x": 0,
+            "y": 40
+          },
+          "gravityParam": null,
+          "drag": {
+            "mode": "constant",
+            "value": 4.5
+          },
+          "speedMultiplier": null,
+          "x": null,
+          "y": null,
+          "orbital": null,
+          "radial": null
+        }
+      },
+      "limitVelocity": null,
+      "noise": null,
+      "wind": null,
+      "bySpeed": null,
+      "byEmitterSpeed": null,
+      "startColor": null,
+      "randomFlip": null,
+      "tintParam": null,
+      "opacityParam": null,
+      "render": null,
+      "dissolve": null,
+      "collision": null,
+      "killZones": null,
+      "attractor": null,
+      "subEmitters": null,
+      "trail": null
+    }
+  ]
+}

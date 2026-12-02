@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 15,
+  "meta": {
+    "name": "Laser bolt",
+    "createdWith": "particlr@0.x",
+    "notes": "A bolt flying right: a rounded hot head and a body tapering to a swaying point, bright stripes sliding back along it, sparks winding round it, and a back end that breaks into flickering dashes trailing off behind. Inspired by pixelfx, authored fresh for particlr (CC0)."
+  },
+  "duration": 0.5,
+  "looping": true,
+  "seed": 317,
+  "params": [],
+  "palette": [
+    "#120604",
+    "#2a0d08",
+    "#4a160c",
+    "#7a2410",
+    "#b33c12",
+    "#e0621a",
+    "#f4902a",
+    "#fbbd4a",
+    "#fde88c",
+    "#ffffff"
+  ],
+  "layers": [
+    {
+      "id": "bolt",
+      "name": "bolt",
+      "kind": "code",
+      "enabled": true,
+      "blend": "normal",
+      "offset": {
+        "x": 0,
+        "y": 0
+      },
+      "source": "// Laser bolt flying right, as one \"along and across\" raster.\n// Every cell of the bolt gets two numbers: along (0 at the nose, 1 at the\n// tail end) and across (0 on the centre line, 1 at the rim). Colour bands on\n// those two draw core, body and rim in a single shade pass. Pulses are stripes\n// in \"along\" that slide back each loop; the tail breaks into dashes by a hash\n// that changes every frame; sparks wind round the body in front and behind.\nfunction draw(p, t, ctx) {\n  const DEEP = 3, BODY = 4, LIT = 5, GLOW = 6, HIGH = 7, HOT = 8, WHITE = 9;\n  const TAU = Math.PI * 2;\n  const u = t % 1;\n  const frame = Math.floor(u * ctx.duration * 30 + 1e-6);\n\n  const NOSE = 37; // x of the tip\n  const R = 4.5; // radius of the rounded head\n  const HX = NOSE - R; // centre of the head\n  const BODY_LEN = 62; // head centre to tail point\n\n  // along: 0 at the head centre, 1 at the tail point (negative inside the head).\n  const along = (x) => (HX - x) / BODY_LEN;\n  // Half width of the bolt at x: a round nose, then a long taper.\n  const half = (x) => {\n    if (x >= HX) return Math.sqrt(Math.max(0, R * R - (x - HX) * (x - HX)));\n    const s = along(x);\n    return s >= 1 ? 0 : R * Math.pow(1 - s, 0.75);\n  };\n  // The tail sways a little; two whole waves a loop, so it closes.\n  const mid = (x) => {\n    const s = Math.max(0, along(x));\n    return Math.sin(TAU * 2 * u + s * 9) * 1.4 * s * s;\n  };\n\n  // Sparks: each rides back from the nose on a corkscrew and dies at the\n  // back. q runs 0 to 1 once a loop, so a spark reborn at the nose is the\n  // same spark starting over.\n  const sparks = [];\n  for (let i = 0; i < 6; i++) {\n    const q = (i / 6 + u) % 1;\n    const x = HX - 2 - q * 42;\n    const ang = TAU * (q * 2 + i * 0.37);\n    const y = mid(x) + Math.sin(ang) * (half(x) + 2);\n    sparks.push({ x, y, q, front: Math.cos(ang) > 0 });\n  }\n  const spark = (s, ink) => {\n    if (s.q > 0.85) return; // burnt out\n    p.set(s.x, s.y, ink);\n    if (s.q < 0.4) p.set(s.x + 1, s.y, ink); // young sparks are short streaks\n  };\n\n  // Sparks behind the bolt go first so the body covers them.\n  for (const s of sparks) if (!s.front) spark(s, DEEP);\n\n  // Soft light: a small hot spot on the head and a faint line down the body.\n  p.glowLine(HX - 30, 0, HX, 0, 3, GLOW, 0.06);\n  p.glow(HX, 0, 7, HOT, 0.12);\n\n  p.shade(-40, -8, NOSE + 1, 9, (x, y) => {\n    const h = half(x);\n    if (h <= 0) return null;\n    const a = Math.abs(y - mid(x)) / h; // across\n    if (a > 1) return null;\n    const s = Math.max(0, along(x));\n\n    // Tail breakup: past 55% of the length, three cell dashes drop out by a\n    // hash of (dash, frame, row), more of them the further back.\n    if (s > 0.55) {\n      const dash = Math.floor((x + 64) / 3);\n      if (noise(dash, frame, y + 16, ctx.seed) < ((s - 0.55) / 0.45) * 0.95) return null;\n    }\n\n    // Pulse: three stripes along the body, sliding one third back per\n    // stripe so the loop closes. 1 on a stripe, 0 between.\n    const z = (((s - u) * 3) % 1 + 1) % 1;\n    const pulse = Math.max(0, 1 - Math.min(z, 1 - z) * 7);\n\n    if (a > 0.82) return s > 0.6 ? DEEP : BODY; // the rim\n    const heat = (1 - a) * (1.05 - 0.75 * s) + 0.3 * pulse;\n    if (heat > 0.86) return WHITE;\n    if (heat > 0.62) return HOT;\n    if (heat > 0.46) return HIGH;\n    if (heat > 0.3) return GLOW;\n    if (heat > 0.16) return LIT;\n    return BODY;\n  });\n\n  // Loose dashes shed behind the tail, drifting back and shrinking away.\n  const tailX = HX - BODY_LEN;\n  for (let i = 0; i < 3; i++) {\n    const q = (i / 3 + u) % 1;\n    const len = Math.round(3 * (1 - q));\n    if (len < 1) continue;\n    const x = Math.round(tailX - 1 - q * 12);\n    const y = Math.round(mid(tailX) + (i - 1) * 1.5);\n    p.line(x - len, y, x, y, q < 0.5 ? LIT : DEEP);\n  }\n\n  // Sparks in front of the bolt, bright.\n  for (const s of sparks) if (s.front) spark(s, s.q < 0.5 ? HOT : GLOW);\n}\n",
+      "width": 96,
+      "height": 32,
+      "scale": 4,
+      "baked": {
+        "image": "data:image/png;base64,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",
+        "frames": 15,
+        "cols": 15,
+        "rows": 1,
+        "fps": 30,
+        "fingerprint": "7ffa30e4",
+        "params": []
+      }
+    }
+  ]
+}

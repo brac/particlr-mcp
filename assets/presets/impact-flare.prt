@@ -1,0 +1,325 @@
+{
+  "schemaVersion": 15,
+  "meta": {
+    "name": "Impact flare",
+    "createdWith": "particlr@0.x",
+    "notes": "A hit: a white flash shaped like a cross with one long and one short pointed arm, angled with the blow, then a dashed ring that spreads and thins while twelve triangular shards fly out, spin, drop a little and cool from white to deep red. Inspired by pixelfx, authored fresh for particlr (CC0)."
+  },
+  "duration": 0.5,
+  "looping": false,
+  "seed": 337,
+  "params": [],
+  "palette": [
+    "#120604",
+    "#2a0d08",
+    "#4a160c",
+    "#7a2410",
+    "#b33c12",
+    "#e0621a",
+    "#f4902a",
+    "#fbbd4a",
+    "#fde88c",
+    "#ffffff"
+  ],
+  "layers": [
+    {
+      "id": "pop",
+      "name": "pop",
+      "kind": "emitter",
+      "enabled": true,
+      "blend": "add",
+      "texture": {
+        "ref": "circle-soft",
+        "frames": null
+      },
+      "emission": {
+        "rateOverTime": {
+          "mode": "constant",
+          "value": 0
+        },
+        "rateOverTimeParam": null,
+        "rateOverDistance": null,
+        "rateOverDistanceParam": null,
+        "bursts": [
+          {
+            "time": 0,
+            "count": 1,
+            "spread": 0,
+            "cycles": 1,
+            "interval": 0,
+            "probability": 1
+          }
+        ],
+        "delay": 0,
+        "prewarm": false,
+        "maxParticles": 2
+      },
+      "shape": {
+        "kind": "point",
+        "emitFrom": "volume"
+      },
+      "space": "local",
+      "inheritVelocity": 0,
+      "attractorInfluence": 0,
+      "initial": {
+        "life": {
+          "mode": "constant",
+          "value": 0.12
+        },
+        "lifeParam": null,
+        "speed": {
+          "mode": "constant",
+          "value": 0
+        },
+        "speedParam": null,
+        "size": {
+          "mode": "constant",
+          "value": 150
+        },
+        "sizeParam": null,
+        "rotation": {
+          "mode": "constant",
+          "value": 0
+        },
+        "angularVelocity": {
+          "mode": "constant",
+          "value": 0
+        }
+      },
+      "overLifetime": {
+        "size": {
+          "mode": "curve",
+          "keys": [
+            {
+              "t": 0,
+              "v": 0.6,
+              "ease": "easeOut"
+            },
+            {
+              "t": 1,
+              "v": 1.2
+            }
+          ]
+        },
+        "color": {
+          "keys": [
+            {
+              "t": 0,
+              "r": 1,
+              "g": 0.85,
+              "b": 0.5,
+              "a": 0.8
+            },
+            {
+              "t": 1,
+              "r": 1,
+              "g": 0.4,
+              "b": 0.1,
+              "a": 0
+            }
+          ]
+        },
+        "rotation": null,
+        "velocity": {
+          "gravity": {
+            "x": 0,
+            "y": 0
+          },
+          "gravityParam": null,
+          "drag": null,
+          "speedMultiplier": null,
+          "x": null,
+          "y": null,
+          "orbital": null,
+          "radial": null
+        }
+      },
+      "limitVelocity": null,
+      "noise": null,
+      "wind": null,
+      "bySpeed": null,
+      "byEmitterSpeed": null,
+      "startColor": null,
+      "randomFlip": null,
+      "tintParam": null,
+      "opacityParam": null,
+      "render": null,
+      "dissolve": null,
+      "collision": null,
+      "killZones": null,
+      "attractor": null,
+      "subEmitters": null,
+      "trail": null
+    },
+    {
+      "id": "flare",
+      "name": "flare",
+      "kind": "code",
+      "enabled": true,
+      "blend": "normal",
+      "offset": {
+        "x": 0,
+        "y": 0
+      },
+      "source": "// Impact flare: the instant a blow lands, then the pieces.\n// Teaching example for a one-shot told in stages. Each stage reads its own\n// local clock from t (stage(a, b) runs 0 to 1 inside its window), so the\n// effect keeps its shape at any duration. First a white flash, a cross with\n// one long and one short pointed arm angled with the hit; then triangles that\n// tumble outward and cool through the ramp, behind a broken ring of dashes.\nfunction draw(p, t, ctx) {\n  const VOID = 0, INK = 1, SHADOW = 2, DEEP = 3, BODY = 4, LIT = 5, GLOW = 6, HIGH = 7, HOT = 8, WHITE = 9;\n  const TAU = Math.PI * 2;\n\n  // u is t wrapped to 0..1, so the effect also repeats cleanly when a\n  // looping document plays it (t = 1 draws the same frame as t = 0).\n  const u = t % 1;\n  // A stage's local clock: 0 before it starts, 1 once it has ended.\n  const stage = (a, b) => Math.max(0, Math.min(1, (u - a) / (b - a)));\n\n  // The blow arrives travelling along this angle (radians, up and right).\n  const TILT = -0.4;\n  const cosT = Math.cos(TILT), sinT = Math.sin(TILT);\n\n  // ── Stage 1: the flash (first 18% of the effect) ────────────────────────\n  const flash = stage(0, 0.18);\n  if (flash < 1) {\n    const open = 0.3 + 0.7 * ease.outCubic(Math.min(1, flash * 4)); // already open a third at t = 0, fully by a quarter\n    const fade = 1 - ease.inQuad(flash);\n    const longLen = 27 * open, longWidth = 4 * fade + 0.6;\n    const shortLen = 12 * open, shortWidth = 2.6 * fade + 0.5;\n    // A lens is widest at its middle and pointed at both ends. Returns how far\n    // a point is across the lens: under 1 means inside.\n    const lens = (along, across, len, width) => {\n      const k = 1 - (along / len) ** 2;\n      return k > 0 ? Math.abs(across) / (width * k) : 9;\n    };\n    p.shade(-30, -30, 30, 30, (x, y) => {\n      const px = x + 0.5, py = y + 0.5;\n      const along = px * cosT + py * sinT; // distance along the blow\n      const across = py * cosT - px * sinT; // distance across it\n      const d = Math.min(lens(along, across, longLen, longWidth), lens(across, along, shortLen, shortWidth));\n      if (d < 0.3) return WHITE;\n      if (d < 0.6) return HOT;\n      if (d < 1) return flash < 0.45 ? HIGH : GLOW;\n      return null;\n    });\n    p.glow(0, 0, 4 + 12 * open, HOT, 0.55 * fade);\n  }\n\n  // ── Stage 2: the ring (3% to 40%) ───────────────────────────────────────\n  // Seven dashes on a growing circle; each dash shrinks as the ring spreads.\n  const ring = stage(0.03, 0.4);\n  if (ring > 0 && ring < 1) {\n    const radius = 5 + 22 * ease.outQuad(ring);\n    const DASHES = 7;\n    const slot = TAU / DASHES;\n    const fill = 0.62 * (1 - ring) + 0.12; // share of each slot that is dash\n    const ink = ring < 0.3 ? HOT : ring < 0.6 ? HIGH : GLOW;\n    for (let i = 0; i < DASHES; i++) {\n      const a0 = i * slot + TILT + ring * 0.5;\n      p.arc(0, 0, radius, 1.6 - ring, a0, a0 + slot * fill, ink, 1 - ring * 0.7);\n    }\n  }\n\n  // ── Stage 3: the shards (6% to 90%) ─────────────────────────────────────\n  // ctx.rand restarts from the seed on every frame, so each shard draws the\n  // same numbers at every t and keeps its own course.\n  const SHARDS = 12;\n  for (let i = 0; i < SHARDS; i++) {\n    const forward = i < 6; // most shards carry on in the blow's direction\n    const angle = forward ? TILT + (ctx.rand() - 0.5) * 1.6 : ctx.rand() * TAU;\n    const reach = (forward ? 18 : 11) + ctx.rand() * 9;\n    const size = 2.8 + ctx.rand() * 2.6;\n    const spin = (ctx.rand() - 0.5) * 14;\n    const start = 0.06 + ctx.rand() * 0.06;\n    const end = 0.55 + ctx.rand() * 0.33;\n\n    const k = stage(start, end); // this shard's own clock\n    if (k <= 0 || k >= 1) continue;\n    const r = 3 + reach * ease.outCubic(k); // fast at first, then drag\n    const x = Math.cos(angle) * r, y = Math.sin(angle) * r + 5 * k * k; // a little fall\n    const s = size * (1 - k) ** 0.6;\n    // Cools from white to deep red as it ages.\n    const ink = Math.max(DEEP, WHITE - Math.floor(k * 7));\n\n    // A faint streak back towards where it came from, early on.\n    if (k < 0.35) {\n      const back = 4 * (1 - k / 0.35);\n      p.line(x, y, x - Math.cos(angle) * back, y - Math.sin(angle) * back, k < 0.15 ? HIGH : LIT);\n    }\n    if (s < 0.9) {\n      p.set(x, y, ink);\n      continue;\n    }\n    // A wedge: three corners at uneven distances, turning as it flies.\n    const rot = angle + spin * k;\n    const c = (a, d) => [x + Math.cos(rot + a) * d, y + Math.sin(rot + a) * d];\n    const [x0, y0] = c(0, s);\n    const [x1, y1] = c(2.4, s * 0.55);\n    const [x2, y2] = c(3.9, s * 0.8);\n    p.tri(x0, y0, x1, y1, x2, y2, ink);\n    if (k < 0.4) p.light(x, y, HOT, 0.4 * (1 - k / 0.4));\n  }\n}\n",
+      "width": 64,
+      "height": 64,
+      "scale": 4,
+      "baked": {
+        "image": "data:image/png;base64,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",
+        "frames": 15,
+        "cols": 15,
+        "rows": 1,
+        "fps": 30,
+        "fingerprint": "1b119c3b",
+        "params": []
+      }
+    },
+    {
+      "id": "chips",
+      "name": "chips",
+      "kind": "emitter",
+      "enabled": true,
+      "blend": "add",
+      "texture": {
+        "ref": "square",
+        "frames": null
+      },
+      "emission": {
+        "rateOverTime": {
+          "mode": "constant",
+          "value": 0
+        },
+        "rateOverTimeParam": null,
+        "rateOverDistance": null,
+        "rateOverDistanceParam": null,
+        "bursts": [
+          {
+            "time": 0,
+            "count": 12,
+            "spread": 0.03,
+            "cycles": 1,
+            "interval": 0,
+            "probability": 1
+          }
+        ],
+        "delay": 0,
+        "prewarm": false,
+        "maxParticles": 14
+      },
+      "shape": {
+        "kind": "cone",
+        "direction": -20,
+        "spread": 70,
+        "radius": 4,
+        "arcMode": "random",
+        "arcSpeed": 1,
+        "emitFrom": "volume"
+      },
+      "space": "local",
+      "inheritVelocity": 0,
+      "attractorInfluence": 0,
+      "initial": {
+        "life": {
+          "mode": "range",
+          "min": 0.3,
+          "max": 0.5
+        },
+        "lifeParam": null,
+        "speed": {
+          "mode": "range",
+          "min": 800,
+          "max": 1300
+        },
+        "speedParam": null,
+        "size": {
+          "mode": "range",
+          "min": 10,
+          "max": 14
+        },
+        "sizeParam": null,
+        "rotation": {
+          "mode": "constant",
+          "value": 0
+        },
+        "angularVelocity": {
+          "mode": "constant",
+          "value": 0
+        }
+      },
+      "overLifetime": {
+        "size": {
+          "mode": "curve",
+          "keys": [
+            {
+              "t": 0,
+              "v": 1
+            },
+            {
+              "t": 1,
+              "v": 0.5
+            }
+          ]
+        },
+        "color": {
+          "keys": [
+            {
+              "t": 0,
+              "r": 1,
+              "g": 1,
+              "b": 0.8,
+              "a": 1
+            },
+            {
+              "t": 0.35,
+              "r": 1,
+              "g": 0.75,
+              "b": 0.25,
+              "a": 1
+            },
+            {
+              "t": 1,
+              "r": 0.8,
+              "g": 0.2,
+              "b": 0.05,
+              "a": 0
+            }
+          ]
+        },
+        "rotation": null,
+        "velocity": {
+          "gravity": {
+            "x": 0,
+            "y": 1400
+          },
+          "gravityParam": null,
+          "drag": {
+            "mode": "constant",
+            "value": 3.5
+          },
+          "speedMultiplier": null,
+          "x": null,
+          "y": null,
+          "orbital": null,
+          "radial": null
+        }
+      },
+      "limitVelocity": null,
+      "noise": null,
+      "wind": null,
+      "bySpeed": null,
+      "byEmitterSpeed": null,
+      "startColor": null,
+      "randomFlip": null,
+      "tintParam": null,
+      "opacityParam": null,
+      "render": null,
+      "dissolve": null,
+      "collision": null,
+      "killZones": null,
+      "attractor": null,
+      "subEmitters": null,
+      "trail": null
+    }
+  ]
+}
