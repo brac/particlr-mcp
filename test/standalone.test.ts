@@ -8,6 +8,7 @@ import { describe, it, expect } from "vitest";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join, resolve } from "node:path";
+import { codeFingerprint, isCodeLayer, type ParticleDoc } from "@particlr/runtime";
 
 const testDir = dirname(fileURLToPath(import.meta.url));
 const pkgDir = resolve(testDir, "..");
@@ -25,15 +26,52 @@ function prtNames(dir: string): string[] {
 }
 
 describe.skipIf(!inMonorepo)("synced assets (monorepo only)", () => {
-  it("synced presets match the root byte for byte", () => {
+  // Emitter-only presets are copied byte for byte. A preset with code layers is
+  // baked by the sync (code preset pack M4): it must equal the root once `baked`
+  // is removed from each code layer (a parsed comparison), and every enabled
+  // code layer must carry `baked` whose fingerprint matches its source, so a
+  // stale bake (source edited, sync not re-run) fails here. Deflate bytes never
+  // enter a comparison.
+  it("synced presets match the root (byte for byte, or baked from it)", () => {
     const rootDir = resolve(repoRoot, "presets");
     const pkgPresets = resolve(pkgDir, "assets", "presets");
     const rootNames = prtNames(rootDir);
     const pkgNames = prtNames(pkgPresets);
     expect(pkgNames, `preset list differs from presets/; ${syncHint}`).toEqual(rootNames);
     for (const name of rootNames) {
-      const same = readFileSync(resolve(rootDir, name)).equals(readFileSync(resolve(pkgPresets, name)));
-      expect(same, `assets/presets/${name} differs from presets/${name}; ${syncHint}`).toBe(true);
+      const rootBytes = readFileSync(resolve(rootDir, name));
+      const pkgBytes = readFileSync(resolve(pkgPresets, name));
+      const root = JSON.parse(rootBytes.toString("utf8")) as ParticleDoc;
+      if (!root.layers.some(isCodeLayer)) {
+        expect(rootBytes.equals(pkgBytes), `assets/presets/${name} differs from presets/${name}; ${syncHint}`).toBe(true);
+        continue;
+      }
+      const synced = JSON.parse(pkgBytes.toString("utf8")) as ParticleDoc;
+      const stripped = {
+        ...synced,
+        layers: synced.layers.map((l) => {
+          if (!isCodeLayer(l)) return l;
+          const { baked: _baked, ...bare } = l;
+          return bare;
+        }),
+      };
+      const rootBare = {
+        ...root,
+        layers: root.layers.map((l) => {
+          if (!isCodeLayer(l)) return l;
+          const { baked: _baked, ...bare } = l;
+          return bare;
+        }),
+      };
+      expect(stripped, `assets/presets/${name} (baked removed) differs from presets/${name}; ${syncHint}`).toEqual(rootBare);
+      for (const l of synced.layers) {
+        if (!isCodeLayer(l) || !l.enabled) continue;
+        expect(l.baked, `assets/presets/${name} / ${l.name}: code layer has no baked frames; ${syncHint}`).toBeDefined();
+        expect(
+          l.baked!.fingerprint,
+          `assets/presets/${name} / ${l.name}: baked frames are stale (fingerprint differs from the source); ${syncHint}`,
+        ).toBe(codeFingerprint(l.source));
+      }
     }
   });
 
