@@ -14,7 +14,10 @@
 // adapter can draw them. The bake follows the editor's export
 // (apps/editor/src/code/bakeCodeLayers.ts): same grid rule, frame k at
 // t = k / frames, the layer's derived seed, param defaults, the resolved
-// palette, and the worker's compile (helpers in scope, strict mode). A layer
+// palette, and the worker's compile (helpers in scope, strict mode, and the
+// worker's lockdown: the SHADOWED names of apps/editor/src/code/lockdown.ts,
+// imported from that file rather than copied, so a preset that reaches for
+// Math.random or Date fails here exactly as it fails in the editor). A layer
 // that would need the frame cap, fails to draw, or encodes past the image
 // limit exits 1 rather than ship a silently different bake. Emitter-only
 // presets are still copied byte for byte. The parity test in
@@ -24,7 +27,7 @@
 // one line and exit 0. This script is the only code in the package allowed to
 // reach above the package directory.
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { dirname, resolve } from "node:path";
 import { deflateSync } from "node:zlib";
 
@@ -32,19 +35,21 @@ const pkgDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = resolve(pkgDir, "../..");
 const presetsSrc = resolve(repoRoot, "presets");
 const specSrc = resolve(repoRoot, "docs", "FORMAT_SPEC.md");
+// The editor worker's lockdown module. It has no imports and only erasable
+// TypeScript, so Node (22.18+, 23.6+) loads it directly by stripping types.
+const lockdownSrc = resolve(repoRoot, "apps", "editor", "src", "code", "lockdown.ts");
 
-if (!existsSync(presetsSrc)) {
-  console.error("sync-assets: no monorepo presets/ found; assets/ is used as committed.");
-  process.exit(0);
-}
-
-async function loadRuntime() {
+export async function loadRuntime() {
   try {
-    return { rt: await import("@particlr/runtime"), code: await import("@particlr/runtime/code") };
+    return {
+      rt: await import("@particlr/runtime"),
+      code: await import("@particlr/runtime/code"),
+      lock: await import(pathToFileURL(lockdownSrc).href),
+    };
   } catch (err) {
     console.error(
-      "sync-assets: cannot load the @particlr/runtime dist, which the code-layer bake needs. " +
-        "Run `npm run build -w @particlr/runtime` first.\n  " +
+      "sync-assets: cannot load the @particlr/runtime dist or the editor's lockdown.ts, which the code-layer bake needs. " +
+        "Run `npm run build -w @particlr/runtime` first, on a Node that strips TypeScript types.\n  " +
         (err instanceof Error ? err.message : String(err)),
     );
     process.exit(1);
@@ -104,22 +109,34 @@ function bakeGrid(limits, duration, width, height, bakeFps) {
   return { fps, frames, cols, rows: Math.ceil(frames / cols) };
 }
 
-/** Compile as the editor's worker does: helpers as plain names, strict mode. */
-function compileDraw(source, helpers) {
+/**
+ * Compile as the editor's worker does (wrap in apps/editor/src/code/codeWorker.ts):
+ * the lockdown's SHADOWED names bound to a locked-down scope, then the helpers
+ * as plain names, strict mode.
+ */
+function compileDraw(source, helpers, lock) {
   const names = Object.keys(helpers);
+  const shadow = lock.createShadowScope();
   const factory = new Function(
     "p",
     "t",
     "ctx",
+    ...lock.SHADOWED,
     ...names,
     '"use strict";' + source + '\nreturn typeof draw === "function" ? draw : undefined;',
   );
-  const draw = factory(undefined, 0, undefined, ...names.map((n) => helpers[n]));
+  const draw = factory(
+    undefined,
+    0,
+    undefined,
+    ...lock.SHADOWED.map((n) => shadow[n]),
+    ...names.map((n) => helpers[n]),
+  );
   if (typeof draw !== "function") throw new Error("the code declares no draw function");
   return (p, t, ctx) => draw(p, t, ctx);
 }
 
-function bakeLayer({ rt, code }, doc, layer, index, where) {
+function bakeLayer({ rt, code, lock }, doc, layer, index, where) {
   const grid = bakeGrid(rt.CODE_BAKE_LIMITS, doc.duration, layer.width, layer.height, layer.bakeFps);
   if (grid.capped) {
     throw new Error(
@@ -136,7 +153,12 @@ function bakeLayer({ rt, code }, doc, layer, index, where) {
     cycle: code.cycle,
     stream: code.stream,
   };
-  const draw = compileDraw(layer.source, helpers);
+  let draw;
+  try {
+    draw = compileDraw(layer.source, helpers, lock);
+  } catch (err) {
+    throw new Error(`${where}: does not compile: ${err instanceof Error ? err.message : String(err)}`);
+  }
   const { width: w, height: h } = layer;
   const params = {};
   for (const p of doc.params ?? []) if (p.kind === "scalar") params[p.name] = p.default;
@@ -149,7 +171,11 @@ function bakeLayer({ rt, code }, doc, layer, index, where) {
   for (let k = 0; k < grid.frames; k++) {
     const t = k / grid.frames;
     const data = { seconds: t * doc.duration, duration: doc.duration, seed, params, palette, width: w, height: h, looping: doc.looping };
-    code.renderCodeFrame(draw, frame, t, data, out);
+    try {
+      code.renderCodeFrame(draw, frame, t, data, out);
+    } catch (err) {
+      throw new Error(`${where}: frame ${k} threw: ${err instanceof Error ? err.message : String(err)}`);
+    }
     const x0 = (k % grid.cols) * w;
     const y0 = Math.floor(k / grid.cols) * h;
     for (let y = 0; y < h; y++) sheet.set(out.subarray(y * w * 4, (y + 1) * w * 4), ((y0 + y) * sheetW + x0) * 4);
@@ -170,7 +196,7 @@ function bakeLayer({ rt, code }, doc, layer, index, where) {
 }
 
 /** The synced text for a preset with code layers: every enabled one baked. */
-function bakedText(runtime, file, text) {
+export function bakedText(runtime, file, text) {
   const { rt } = runtime;
   const parsed = rt.parseParticle(text);
   if (!parsed.ok) throw new Error(`${file}: does not parse: ${JSON.stringify(parsed.errors)}`);
@@ -187,43 +213,53 @@ function bakedText(runtime, file, text) {
   return rt.serializeParticle(out);
 }
 
-const assetsDir = resolve(pkgDir, "assets");
-const presetsDest = resolve(assetsDir, "presets");
-mkdirSync(presetsDest, { recursive: true });
+// Run as a script only; tests import bakedText and loadRuntime.
+if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) await main();
 
-const prts = readdirSync(presetsSrc).filter((f) => f.endsWith(".prt"));
-const keep = new Set(prts);
-let removed = 0;
-for (const f of readdirSync(presetsDest)) {
-  if (f.endsWith(".prt") && !keep.has(f)) {
-    rmSync(resolve(presetsDest, f));
-    removed++;
+async function main() {
+  if (!existsSync(presetsSrc)) {
+    console.error("sync-assets: no monorepo presets/ found; assets/ is used as committed.");
+    process.exit(0);
   }
-}
 
-let runtime = null;
-const baked = [];
-try {
-  for (const f of prts) {
-    const text = readFileSync(resolve(presetsSrc, f), "utf8");
-    const hasCode = JSON.parse(text).layers?.some((l) => l && l.kind === "code");
-    if (!hasCode) {
-      copyFileSync(resolve(presetsSrc, f), resolve(presetsDest, f));
-      continue;
+  const assetsDir = resolve(pkgDir, "assets");
+  const presetsDest = resolve(assetsDir, "presets");
+  mkdirSync(presetsDest, { recursive: true });
+
+  const prts = readdirSync(presetsSrc).filter((f) => f.endsWith(".prt"));
+  const keep = new Set(prts);
+  let removed = 0;
+  for (const f of readdirSync(presetsDest)) {
+    if (f.endsWith(".prt") && !keep.has(f)) {
+      rmSync(resolve(presetsDest, f));
+      removed++;
     }
-    runtime ??= await loadRuntime();
-    const outText = bakedText(runtime, f, text);
-    writeFileSync(resolve(presetsDest, f), outText);
-    baked.push(`${f} ${(Buffer.byteLength(outText) / 1024).toFixed(1)} KB`);
   }
-} catch (err) {
-  console.error(`sync-assets: ${err instanceof Error ? err.message : String(err)}`);
-  process.exit(1);
-}
-copyFileSync(specSrc, resolve(assetsDir, "FORMAT_SPEC.md"));
 
-console.error(
-  `sync-assets: ${prts.length} presets + FORMAT_SPEC.md -> packages/mcp/assets/` +
-    (removed > 0 ? ` (removed ${removed} stale)` : "") +
-    (baked.length > 0 ? `; baked code layers in ${baked.length}: ${baked.join(", ")}` : ""),
-);
+  let runtime = null;
+  const baked = [];
+  try {
+    for (const f of prts) {
+      const text = readFileSync(resolve(presetsSrc, f), "utf8");
+      const hasCode = JSON.parse(text).layers?.some((l) => l && l.kind === "code");
+      if (!hasCode) {
+        copyFileSync(resolve(presetsSrc, f), resolve(presetsDest, f));
+        continue;
+      }
+      runtime ??= await loadRuntime();
+      const outText = bakedText(runtime, f, text);
+      writeFileSync(resolve(presetsDest, f), outText);
+      baked.push(`${f} ${(Buffer.byteLength(outText) / 1024).toFixed(1)} KB`);
+    }
+  } catch (err) {
+    console.error(`sync-assets: ${err instanceof Error ? err.message : String(err)}`);
+    process.exit(1);
+  }
+  copyFileSync(specSrc, resolve(assetsDir, "FORMAT_SPEC.md"));
+
+  console.error(
+    `sync-assets: ${prts.length} presets + FORMAT_SPEC.md -> packages/mcp/assets/` +
+      (removed > 0 ? ` (removed ${removed} stale)` : "") +
+      (baked.length > 0 ? `; baked code layers in ${baked.length}: ${baked.join(", ")}` : ""),
+  );
+}
