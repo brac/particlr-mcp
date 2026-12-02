@@ -127,7 +127,7 @@ describe("stdio e2e (built bin over the SDK client)", () => {
 
       // list_presets — happy
       const lp = await client.callTool({ name: "list_presets", arguments: {} });
-      expect((lp.structuredContent as { presets: unknown[] }).presets.length).toBe(71);
+      expect((lp.structuredContent as { presets: unknown[] }).presets.length).toBe(88);
 
       // get_preset — happy + error
       const gp = await client.callTool({ name: "get_preset", arguments: { name: "explosion" } });
