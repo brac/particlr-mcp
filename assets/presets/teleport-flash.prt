@@ -3,7 +3,7 @@
   "meta": {
     "name": "Teleport flash",
     "createdWith": "particlr@0.x",
-    "notes": "A blink of teleportation — implode, flash, scatter."
+    "notes": "A blink of teleportation: implode, flash, scatter."
   },
   "duration": 1,
   "looping": false,
