@@ -1,5 +1,35 @@
 # Changelog — @particlr/mcp
 
+## 0.6.0 — prepared 2026-12-07 (not yet published)
+
+### Added
+
+- The code-layer preset pack: 17 CC0 presets whose effects are drawn by code
+  layers, authored clean-room. `list_presets` and `get_preset` now serve 88
+  presets, up from 71: arcane-sigil, brazier-flame, collect-pop, frost-nova,
+  heal-ring, ice-crystal, impact-flare, laser-bolt, loot-pillar,
+  plasma-blast, saw-disc, spell-charge, spirit-fire, storm-strike, sunburst,
+  void-rift and xp-orb.
+- Each pack preset ships with its code layers already baked, so the text
+  `get_preset` returns carries `baked` frames and `render_effect` draws them.
+  The bake follows the editor export's rules (grid, frame times, seed, param
+  defaults, palette, and the editor worker's strict compile and lockdown).
+
+### Changed
+
+- `teleport-flash` preset notes: an em dash replaced with a colon.
+- Tool text and README count 88 presets.
+
+### Internal
+
+- `scripts/sync-assets.mjs` bakes every enabled code layer as it copies a
+  preset into `assets/presets`, and fails on a frame cap, a draw error or an
+  oversized sheet rather than ship a different bake. Emitter-only presets are
+  still copied byte for byte.
+- New tests: a drift test (synced code presets equal the source once `baked`
+  is stripped, and each baked layer's fingerprint matches its source), and a
+  size test holding every bundled preset to 100 KB of raw bytes.
+
 ## 0.5.0 — 2026-12-01
 
 ### Changed
