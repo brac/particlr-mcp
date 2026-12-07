@@ -1,6 +1,6 @@
 # Changelog — @particlr/mcp
 
-## 0.6.0 — prepared 2026-12-07 (not yet published)
+## 0.6.0 — 2026-12-07
 
 ### Added
 
